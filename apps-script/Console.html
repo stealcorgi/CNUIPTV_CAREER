@@ -6,17 +6,18 @@
 <script src="<?= playerBase ?>qr.js"></script>
 <script src="<?= playerBase ?>slide.js"></script>
 <style>
-  :root { --blue:#1d4ed8; --bg:#f4f6fb; --ink:#14213d; --muted:#64748b; --line:#dfe5ef; --red:#c0392b; --green:#15803d; }
+  :root { --blue:#0f8c7e; --teal:#0f8c7e; --coral:#ef6464; --gold:#a8834f; --bg:#f3f5f7; --ink:#1f2933; --muted:#64748b; --line:#dfe5ef; --red:#c0392b; --green:#15803d; }
   * { box-sizing: border-box; }
   body { margin:0; font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif; background:var(--bg); color:var(--ink); }
-  header { background:#0b1f3a; color:#fff; padding:14px 20px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
-  header h1 { font-size:20px; margin:0; }
+  header { background:#fff; color:var(--ink); border-bottom:3px solid var(--teal); box-shadow:0 2px 10px rgba(0,0,0,.05); padding:14px 20px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  header h1 { font-size:21px; margin:0; color:var(--teal); letter-spacing:-.5px; }
   header .who { margin-left:auto; font-size:14px; opacity:.85; }
-  header button { background:transparent; color:#fff; border:1px solid rgba(255,255,255,.4); }
+  header button { background:transparent; color:var(--ink); border:1px solid var(--line); }
+  header .who { color:var(--muted); }
   main { max-width:1080px; margin:0 auto; padding:18px 16px 60px; }
   nav { display:flex; gap:8px; margin:0 0 16px; flex-wrap:wrap; }
   nav button { flex:1; min-width:150px; padding:16px 10px; font-size:18px; font-weight:700; background:#fff; border:2px solid var(--line); border-radius:14px; color:var(--ink); }
-  nav button.on { border-color:var(--blue); color:var(--blue); background:#eef3ff; }
+  nav button.on { border-color:var(--teal); color:var(--teal); background:#e8f6f4; }
   nav .n { display:inline-block; min-width:24px; padding:0 7px; border-radius:12px; background:var(--red); color:#fff; font-size:14px; margin-left:4px; }
   button { font:inherit; cursor:pointer; border-radius:10px; border:1px solid var(--line); padding:9px 16px; background:#fff; }
   button.primary { background:var(--blue); border-color:var(--blue); color:#fff; font-weight:700; }
@@ -85,22 +86,44 @@
   .onlist label { display:flex; gap:8px; align-items:center; padding:6px 0; border-bottom:1px solid var(--line); }
   .onlist .preview { width:120px; flex:none; }
   .seq { font-size:14px; color:#334155; background:#f6f8fc; border-radius:10px; padding:10px; margin-top:8px; line-height:1.8; }
-  .intro h2 { font-size:20px; margin:4px 0 8px; color:#0b1f3a; }
-  .intro p { font-size:17px; line-height:1.7; margin:0 0 16px; }
-  .intro ul { font-size:17px; line-height:1.9; margin:0; padding-left:22px; }
-  .homebtns { display:grid; grid-template-columns:repeat(2,1fr); gap:12px; }
-  @media (min-width:900px) { .homebtns { grid-template-columns:repeat(4,1fr); } }
-  .homebtns button { position:relative; text-align:left; padding:22px 20px; border:2px solid var(--line); border-radius:16px; background:#fff; }
-  .homebtns button:hover { border-color:var(--blue); background:#eef3ff; }
-  .homebtns em { font-style:normal; color:var(--blue); font-weight:700; display:block; font-size:15px; }
-  .homebtns b { display:block; font-size:24px; margin:4px 0 6px; }
-  .homebtns small { color:var(--muted); font-size:14px; }
-  .homebtns .n { position:absolute; top:14px; right:14px; min-width:28px; padding:2px 8px; border-radius:14px; background:var(--red); color:#fff; font-size:15px; text-align:center; }
+  .home { display:grid; grid-template-columns:1.15fr 1fr; gap:22px; align-items:stretch; }
+  @media (max-width:860px) { .home { grid-template-columns:1fr; } }
+  .home-l { text-align:center; }
+  .home-l h2 { color:var(--teal); font-size:34px; margin:4px 0 10px; letter-spacing:-1px; }
+  .home-l hr { border:0; border-top:2px solid #cfd6dc; margin:0 0 14px; }
+  .home-l .ask { font-size:21px; font-weight:700; margin:0; }
+  .home-l .me { font-size:27px; font-weight:800; color:var(--gold); margin:4px 0 10px; }
+  .home-l .what { font-size:15px; color:#4b5563; line-height:1.7; margin:0 auto 18px; max-width:520px; }
+  .tiles { display:grid; grid-template-columns:repeat(2,1fr); gap:14px; }
+  .tiles button { background:#fff; border:0; border-radius:6px; box-shadow:0 2px 12px rgba(31,41,51,.08); padding:20px 10px 16px;
+                  display:flex; flex-direction:column; align-items:center; gap:10px; transition:transform .15s, box-shadow .15s; position:relative; }
+  .tiles button:hover { transform:translateY(-3px); box-shadow:0 8px 22px rgba(15,140,126,.18); }
+  .tiles svg { width:86px; height:86px; }
+  .tiles b { font-size:18px; color:var(--ink); }
+  .tiles small { font-size:13px; color:var(--muted); margin-top:-6px; }
+  .tiles .n { position:absolute; top:10px; right:10px; padding:2px 9px; border-radius:12px; background:var(--coral); color:#fff; font-size:13px; font-weight:700; }
+  .panel { background:var(--coral); color:#fff; border-radius:24px; overflow:hidden; display:flex; flex-direction:column; position:relative; }
+  .panel::after { content:''; position:absolute; right:-40px; top:-40px; width:200px; height:200px; border-radius:50%; background:rgba(255,255,255,.08); }
+  .panel h3 { margin:0; padding:24px 26px 6px; font-size:22px; font-weight:700; }
+  .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; padding:14px 18px 6px; }
+  .stat { text-align:center; cursor:pointer; }
+  .stat .c { width:92px; height:92px; max-width:100%; aspect-ratio:1; margin:0 auto; border-radius:50%; background:#fff; border:3px dashed #f3b1b1;
+             display:flex; align-items:center; justify-content:center; color:#1f6f66; font-size:15px; font-weight:700; }
+  .stat .c em { font-style:normal; font-size:30px; margin-right:2px; }
+  .stat span { display:block; margin-top:8px; font-size:16px; font-weight:700; }
+  .lines { padding:8px 34px 18px; }
+  .lines div { display:flex; align-items:center; gap:8px; margin:10px 0; font-size:16px; cursor:pointer; }
+  .lines i { flex:1; border-top:2px dashed rgba(255,255,255,.6); }
+  .lines u { font-weight:700; }
+  .panel .foot { margin-top:auto; background:rgba(0,0,0,.08); border-top:1px solid rgba(255,255,255,.25); padding:16px 26px 20px; }
+  .panel .foot b { display:block; font-size:17px; margin-bottom:6px; }
+  .panel .foot li { font-size:15px; line-height:1.75; }
+  .panel .foot ul { margin:0; padding-left:20px; }
   nav button.home { flex:none; min-width:0; font-size:16px; }
   .subnav { display:flex; gap:6px; margin:-6px 0 14px; flex-wrap:wrap; }
   .subnav button { padding:8px 16px; border-radius:20px; }
   .subnav button.on { background:var(--blue); border-color:var(--blue); color:#fff; font-weight:700; }
-  #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#0b1f3a; color:#fff; padding:12px 20px; border-radius:12px; display:none; z-index:9; }
+  #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#1f2933; color:#fff; padding:12px 20px; border-radius:12px; display:none; z-index:9; }
 </style>
 </head>
 <body>
@@ -117,21 +140,38 @@
 <main id="app" style="display:none">
   <!-- 처음 화면 -->
   <section id="tab-home">
-    <div class="card intro">
-      <h2>"CNU IPTV 도우미"란?</h2>
-      <p>IPTV에 송출할 홍보게시판이나 링크를 주면 AI가 알아서 만들어줘요. 송출순서와 기간 등을 조정하고 IPTV가 꺼지면 알려줍니다.</p>
-      <h2>"도우미의 역할"</h2>
-      <ul>
-        <li>관리자의 승인 없이는 송출하지 않아요.</li>
-        <li>개인정보가 있는 글은 자동으로 거릅니다.</li>
-        <li>학교 로그인이 필요한 게시판이나 링크는 관리자가 해주셔야 합니다.</li>
-      </ul>
-    </div>
-    <div class="homebtns">
-      <button data-go="tpl"><em>(1)</em><b>템플릿관리</b><small>TV 화면 디자인 고르기·만들기</small></button>
-      <button data-go="req"><em>(2)</em><b>홍보요청</b><small>게시판·링크·파일을 AI에게 맡기기</small></button>
-      <button data-go="wait"><em>(3)</em><b>송출관리</b><small>승인·송출 순서·기간</small><span class="n" id="nWaitHome" style="display:none"></span></button>
-      <button data-go="tv"><em>(4)</em><b>TV관리</b><small>TV 켜짐 확인·TV 추가</small></button>
+    <div class="home">
+      <div class="home-l">
+        <h2>CNU IPTV 도우미</h2><hr>
+        <p class="ask">무엇을 도와드릴까요?</p>
+        <p class="me">'CNU IPTV 도우미' 입니다!</p>
+        <p class="what">IPTV에 송출할 홍보게시판이나 링크를 주면 AI가 알아서 만들어줘요.<br>송출순서와 기간 등을 조정하고 IPTV가 꺼지면 알려줍니다.</p>
+        <div class="tiles">
+          <button data-go="tpl"><svg viewBox="0 0 96 96"><rect x="14" y="18" width="62" height="48" rx="4" fill="#cfe9fb" stroke="#1f2933" stroke-width="2.5"/><rect x="14" y="18" width="62" height="9" fill="#9fd3f5" stroke="#1f2933" stroke-width="2.5"/><circle cx="31" cy="40" r="6" fill="#ffe27a" stroke="#1f2933" stroke-width="2.2"/><path d="M18 62l18-14 12 9 12-12 14 13" fill="none" stroke="#1f2933" stroke-width="2.5" stroke-linejoin="round"/><path d="M62 54l20-20 6 6-20 20-9 3z" fill="#ffc6c6" stroke="#1f2933" stroke-width="2.5" stroke-linejoin="round"/></svg><b>템플릿관리</b><small>TV 화면 디자인</small></button>
+          <button data-go="req"><svg viewBox="0 0 96 96"><path d="M20 40h12l30-16v48L32 56H20z" fill="#ffe9a8" stroke="#1f2933" stroke-width="2.5" stroke-linejoin="round"/><rect x="14" y="40" width="10" height="16" rx="2" fill="#fff" stroke="#1f2933" stroke-width="2.5"/><path d="M30 56l6 18h8l-4-17" fill="#cfe9fb" stroke="#1f2933" stroke-width="2.5" stroke-linejoin="round"/><path d="M70 36c5 3 5 21 0 24M76 30c9 6 9 30 0 36" fill="none" stroke="#1f2933" stroke-width="2.5" stroke-linecap="round"/></svg><b>홍보요청</b><small>게시판·링크·파일 맡기기</small></button>
+          <button data-go="wait"><svg viewBox="0 0 96 96"><rect x="20" y="14" width="50" height="66" rx="4" fill="#fff" stroke="#1f2933" stroke-width="2.5"/><rect x="34" y="9" width="22" height="10" rx="3" fill="#cfe9fb" stroke="#1f2933" stroke-width="2.5"/><path d="M29 33l4 4 7-8M29 49l4 4 7-8" fill="none" stroke="#ef6464" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M46 34h16M46 50h16M29 66h22" stroke="#1f2933" stroke-width="2.5" stroke-linecap="round"/><circle cx="70" cy="68" r="15" fill="#b8ecd8" stroke="#1f2933" stroke-width="2.5"/><path d="M66 61v14l11-7z" fill="#1f2933"/></svg><b>송출관리</b><small>승인·순서·기간</small><span class="n" id="nWaitHome" style="display:none"></span></button>
+          <button data-go="tv"><svg viewBox="0 0 96 96"><path d="M36 14l12 12 12-12" fill="none" stroke="#1f2933" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="12" y="26" width="72" height="48" rx="6" fill="#ffd6d6" stroke="#1f2933" stroke-width="2.5"/><rect x="19" y="33" width="50" height="34" rx="3" fill="#fff" stroke="#1f2933" stroke-width="2.2"/><circle cx="76" cy="40" r="3" fill="#1f2933"/><circle cx="76" cy="50" r="3" fill="#1f2933"/><path d="M30 74l-4 8M66 74l4 8" stroke="#1f2933" stroke-width="2.5" stroke-linecap="round"/><path d="M33 50h22M33 58h14" stroke="#0f8c7e" stroke-width="3" stroke-linecap="round"/></svg><b>TV관리</b><small>켜짐 확인·TV 추가</small></button>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>우리 IPTV 현황</h3>
+        <div class="stats">
+          <div class="stat" data-go="wait"><div class="c"><em id="hWait">0</em>건</div><span>승인대기</span></div>
+          <div class="stat" data-go="live"><div class="c"><em id="hLive">0</em>건</div><span>송출중</span></div>
+          <div class="stat" data-go="tv"><div class="c"><em id="hOn">0</em>대</div><span>TV 켜짐</span></div>
+          <div class="stat" data-go="tv"><div class="c"><em id="hOff">0</em>대</div><span>TV 꺼짐</span></div>
+        </div>
+        <div class="lines">
+          <div data-go="req">자동으로 확인하는 게시판 <i></i> <u id="hSrc">0곳</u></div>
+          <div data-go="wait">AI가 걸러낸 글 (최근 7일) <i></i> <u id="hSkip">0건</u></div>
+        </div>
+        <div class="foot"><b>도우미의 역할</b>
+          <ul>
+            <li>관리자의 승인 없이는 송출하지 않아요.</li>
+            <li>개인정보가 있는 글은 자동으로 거릅니다.</li>
+            <li>학교 로그인이 필요한 게시판이나 링크는 관리자가 해주셔야 합니다.</li>
+          </ul></div>
+      </div>
     </div>
   </section>
 
@@ -294,7 +334,7 @@ function openFromLink() {
 
 /* ---------- 탭 ---------- */
 document.querySelectorAll('#topnav button, #sendNav button').forEach(function (b) { b.onclick = function () { tab(b.dataset.tab); }; });
-document.querySelectorAll('.homebtns button').forEach(function (b) { b.onclick = function () { tab(b.dataset.go); }; });
+document.querySelectorAll('#tab-home [data-go]').forEach(function (b) { b.onclick = function () { tab(b.dataset.go); }; });
 var SEND = ['wait', 'live', 'prog'];
 function tab(t) {
   var send = SEND.indexOf(t) >= 0;
@@ -590,7 +630,12 @@ function draw(s) {
   if (s.templates) { TEMPLATES = s.templates; if (s.user) USER.defaultTemplate = s.user.defaultTemplate; if ($('tplBox').open || !$('tplGal').children.length) drawTemplates(); }
   drawSources(s.sources);
   $('nWait').style.display = s.wait.length ? '' : 'none'; $('nWait').textContent = s.wait.length;
-  $('nWaitHome').style.display = s.wait.length ? '' : 'none'; $('nWaitHome').textContent = '승인대기 ' + s.wait.length;
+  $('nWaitHome').style.display = s.wait.length ? '' : 'none'; $('nWaitHome').textContent = s.wait.length;
+  $('hWait').textContent = s.wait.length; $('hLive').textContent = s.live.length;
+  $('hOn').textContent = s.tvs.filter(function (t) { return t.state === '켜짐'; }).length;
+  $('hOff').textContent = s.tvs.filter(function (t) { return t.state !== '켜짐'; }).length;
+  $('hSrc').textContent = (s.sources || []).filter(function (x) { return x.status === '사용'; }).length + '곳';
+  $('hSkip').textContent = (s.skipped || []).length + '건';
   var wl = $('waitList'); wl.innerHTML = '';
   if (!s.wait.length) wl.innerHTML = '<div class="card empty">승인할 초안이 없어요 👍</div>';
   s.wait.forEach(function (c) { wl.appendChild(editor(c)); });
