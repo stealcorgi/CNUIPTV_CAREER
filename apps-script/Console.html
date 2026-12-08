@@ -92,9 +92,9 @@
   .home { display:grid; grid-template-columns:1.15fr 1fr; gap:22px; align-items:stretch; }
   @media (max-width:860px) { .home { grid-template-columns:1fr; } }
   .home-l { text-align:center; }
-  .home-l h2 { color:var(--teal); font-size:34px; margin:4px 0 10px; letter-spacing:-1px; }
+  .home-l h2 { color:var(--teal); font-size:34px; margin:6px 0 8px; letter-spacing:-1px; }
   .home-l hr { border:0; border-top:2px solid #cfd6dc; margin:0 0 14px; }
-  .home-l .logo { display:block; height:60px; width:auto; max-width:100%; margin:6px auto 16px; }
+  .home-l .logo { display:block; height:60px; width:auto; max-width:100%; margin:4px auto 12px; }
   .home-l .what { font-size:15px; color:#4b5563; line-height:1.7; margin:0 auto 18px; max-width:520px; }
   .tiles { display:grid; grid-template-columns:repeat(2,1fr); gap:14px; }
   .tiles button { background:#fff; border:0; border-radius:6px; box-shadow:0 2px 12px rgba(31,41,51,.08); padding:20px 10px 16px;
@@ -144,8 +144,8 @@
   <section id="tab-home">
     <div class="home">
       <div class="home-l">
-        <h2>CNU IPTV 도우미</h2><hr>
-        <img class="logo" src="<?= playerBase ?>img/jnu_logo.png" alt="전남대학교">
+        <img class="logo" src="<?= playerBase ?>img/jnu_logo.png" alt="전남대학교"><hr>
+        <h2>CNU IPTV 도우미</h2>
         <p class="what">IPTV에 송출할 파일이나 링크를 주면 AI가 알아서 만들어줘요.<br>직접 송출순서와 기간 등을 조정하고 IPTV가 꺼지면 알려줍니다.</p>
         <div class="tiles">
           <button data-go="tpl"><svg viewBox="0 0 96 96"><rect x="14" y="18" width="62" height="48" rx="4" fill="#cfe9fb" stroke="#1f2933" stroke-width="2.5"/><rect x="14" y="18" width="62" height="9" fill="#9fd3f5" stroke="#1f2933" stroke-width="2.5"/><circle cx="31" cy="40" r="6" fill="#ffe27a" stroke="#1f2933" stroke-width="2.2"/><path d="M18 62l18-14 12 9 12-12 14 13" fill="none" stroke="#1f2933" stroke-width="2.5" stroke-linejoin="round"/><path d="M62 54l20-20 6 6-20 20-9 3z" fill="#ffc6c6" stroke="#1f2933" stroke-width="2.5" stroke-linejoin="round"/></svg><b>템플릿관리</b><small>TV 화면 디자인</small></button>
