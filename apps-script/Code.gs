@@ -177,8 +177,7 @@ function doGet(e) {
   if (a === 'approve') return approvePage_(e.parameter.id);
   if (a === 'sources') {                                   // 사무실 PC 수집기: 로그인 게시판 목록
     if (e.parameter.token !== prop_('COLLECT_TOKEN')) return json_({ error: '토큰 불일치' });
-    return json_({ sources: readAll_('source').filter(function (s) { return s['방식'] === '로그인' && s['상태'] === '사용'; })
-      .map(function (s) { return { id: s.ID, dept: s['부서'], name: s['이름'], url: s['주소'], tvs: s['TV'], seen: parseSeen_(s['본글목록']) }; }) });
+    return json_({ sources: loginSources_() });
   }
   var t = HtmlService.createTemplateFromFile('Console');
   t.playerBase = prop_('PLAYER_BASE', 'https://stealcorgi.github.io/CNUIPTV_CAREER/');
@@ -194,6 +193,8 @@ function doPost(e) {
     if (body.token !== prop_('COLLECT_TOKEN')) return json_({ error: '토큰 불일치' });
     if (body.action === 'status') { log_('수집기', '', body.message, '', '', body.ok ? '정상' : '알림');
       if (!body.ok) notifyAdmin_('포털 수집 알림', body.message); return json_({ ok: true }); }
+    if (body.action === 'pick') return json_({ posts: pickPosts_(body.url, body.rows || []) });       // 목록 줄 → 게시글 고르기
+    if (body.action === 'done') return json_(sourceDone_(body));                                  // 게시판 한 곳 확인 끝
     var res = ingestBatch_(body.items || []);
     return json_(res);
   } catch (err) {

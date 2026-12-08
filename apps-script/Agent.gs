@@ -230,6 +230,7 @@ function apiUpload(code, payload) {
   });
   var input = { source: '콘솔 올리기', dept: u.dept || '진로취업', by: u.name, files: files,
                 body: payload.text || '', url: payload.url || '', tvs: u.defaultTv || '', template: u.defaultTemplate || '' };
+  if (payload.url && !files.length && isLoginUrl_(payload.url)) return queueLoginUrl_(u, payload.url, payload.text);
   if (payload.url && !files.length) {
     var page = readLink_(payload.url);
     if (page.error) throw new Error(page.error);
@@ -331,7 +332,7 @@ function ingestBatch_(items) {
       var d = depts[it.dept || '진로취업'] || {};
       var card = analyze_({ source: '포털 ' + (it.board || ''), board: it.board, dept: it.dept || '진로취업', key: key,
                             url: it.url, title: it.title, body: (it.posted ? '[게시일] ' + it.posted + '\n' : '') + (it.body || ''),
-                            files: files, tvs: d['기본TV'] || '', template: d['기본템플릿'] || '' });
+                            files: files, tvs: it.tvs || d['기본TV'] || '', template: d['기본템플릿'] || '' });
       made.push(card);
     } catch (e) { log_('수집', '', key + ' 오류: ' + e, '', '', '실패'); }
   });
@@ -475,15 +476,74 @@ function listPosts_(url) {
     seen[href] = 1;
     rows.push({ href: href, text: text.slice(0, 160) });
   });
-  rows = rows.slice(0, 90);
+  return pickPosts_(url, rows).map(function (p) { return { title: p.title, url: rows[p.n].href, date: p.date }; }).slice(0, 40);
+}
+
+/* 목록 줄들 [{text}] → AI가 게시글 줄만 골라 [{n, title, date}] (프롬프트 ②). 사무실 PC 수집기도 이걸 부른다 */
+function pickPosts_(url, rows) {
+  rows = (rows || []).slice(0, 90);
   if (!rows.length) return [];
-  var listText = rows.map(function (r, i) { return i + ' | ' + r.text; }).join('\n');
+  var listText = rows.map(function (r, i) { return i + ' | ' + String(r.text || '').slice(0, 160); }).join('\n');
   var r = gemini_([{ text: listText }], { system: LIST_PROMPT.replace('{{TODAY}}', today_()), schema: LIST_SCHEMA });
   var out = (JSON.parse(r.text).posts || []).filter(function (p) { return rows[p.n]; }).map(function (p) {
-    return { title: p.title, url: rows[p.n].href, date: /^\d{4}-\d{2}-\d{2}$/.test(p.date) ? p.date : '' };
+    return { n: p.n, title: p.title, date: /^\d{4}-\d{2}-\d{2}$/.test(p.date) ? p.date : '' };
   });
   log_('목록 읽기', '', url + ' → 게시글 ' + out.length + '개 (후보 줄 ' + rows.length + '개)', r.ms, r.tokens, '정상');
-  return out.slice(0, 40);
+  return out;
+}
+
+/* ---------- 로그인 게시판: 사무실 PC 수집기와 주고받기 ---------- */
+/* 올리기에서 로그인 주소를 받으면: 지우지 않고 '1회' 요청으로 남겨 두면 수집기가 10분 안에 읽어 승인대기로 올린다 */
+function queueLoginUrl_(u, url, text) {
+  var dept = u.dept || '진로취업', d = {};
+  readAll_('dept').forEach(function (x) { if (x['부서'] === dept) d = x; });
+  var dup = null;
+  readAll_('source').forEach(function (s) { if (s['주소'] === url && s['상태'] === '1회') dup = s; });
+  if (!dup) {
+    append_('source', { 'ID': 'Q' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss'), '부서': dept, '이름': '올리기 요청' + (text ? ': ' + String(text).slice(0, 20) : ''),
+                        '주소': url, '방식': '로그인', 'TV': u.defaultTv || d['기본TV'] || '', '상태': '1회', '본글목록': '[]',
+                        '마지막결과': '사무실 PC 수집기 대기 중', '연속실패': 0, '등록시각': now_(), '확인시각': '', '요일': '매일', '최근일수': 21 });
+    log_('올리기', '', u.name + ' 로그인 주소 → 수집기 요청: ' + url, '', '', '대기');
+  }
+  return { kind: 'login', message: '학교 로그인이 필요한 주소예요. 사무실 PC 수집기가 포털에 로그인된 상태로 10분 안에 읽어서 승인대기로 올려 드려요.\n' +
+           '· 글 하나 주소면 그 글을, 게시판 목록 주소면 최근 3주 이내 글(최대 10건)을 초안으로 만듭니다.\n' +
+           '· 진행 상황은 ⑤ 게시판·템플릿 탭 목록에서 볼 수 있어요. 포털 로그인이 풀려 있으면 "포털 로그인 필요" 알림을 드려요.' };
+}
+
+/* 지금 확인할 로그인 게시판 목록 (수집기가 10분마다 받아 감) */
+function loginSources_() {
+  var now = new Date();
+  return readAll_('source').filter(function (s) { return s['방식'] === '로그인' && (s['상태'] === '사용' || s['상태'] === '1회'); })
+    .map(function (s) {
+      var o = watchOpt_({ time: s['확인시각'], days: s['요일'], recent: s['최근일수'] });
+      return { id: s.ID, dept: s['부서'], name: s['이름'], url: s['주소'], tvs: s['TV'], once: s['상태'] === '1회',
+               due: s['상태'] === '1회' || isDue_(s, now), recent: o.recent, since: addDays_(today_(), -o.recent),
+               seen: parseSeen_(s['본글목록']) };
+    });
+}
+
+/* 게시판마다 정한 요일·시각이 지났고 오늘 아직 안 봤나 */
+function isDue_(s, now) {
+  var dow = +Utilities.formatDate(now, 'Asia/Seoul', 'u'), hm = Utilities.formatDate(now, 'Asia/Seoul', 'HH:mm');
+  var o = watchOpt_({ time: s['확인시각'], days: s['요일'], recent: s['최근일수'] });
+  if (o.days === '평일' && dow > 5) return false;
+  var last = String(s['마지막확인'] || '');
+  return hm >= o.time && !(last.slice(0, 10) === today_() && last.slice(11, 16) >= o.time);
+}
+
+/* 수집기: 한 게시판 확인 끝 { id, seen:[원문키], result, fail } */
+function sourceDone_(b) {
+  var hit = null;
+  readAll_('source').forEach(function (s) { if (s.ID === b.id) hit = s; });
+  if (!hit) return { error: '수집원 없음: ' + b.id };
+  var seen = parseSeen_(hit['본글목록']).concat(b.seen || []).filter(function (x, i, a) { return a.indexOf(x) === i; }).slice(-300);
+  var ch = { '본글목록': JSON.stringify(seen), '마지막확인': now_(), '마지막결과': String(b.result || '').slice(0, 120) };
+  if (b.fail) {
+    var fails = (+hit['연속실패'] || 0) + 1; ch['연속실패'] = fails;
+    if (fails === 3) notifyAdmin_('포털 게시판 확인 실패 3회', hit['이름'] + ' (' + hit['주소'] + ')\n' + b.result);
+  } else { ch['연속실패'] = 0; if (hit['상태'] === '1회') ch['상태'] = '완료'; }
+  update_('source', hit._row, ch);
+  return { ok: true };
 }
 
 function sourcesFor_(u) {
@@ -580,11 +640,7 @@ function apiStopWatch(code, id) {
 function watchBoards() {
   var now = new Date(), dow = +Utilities.formatDate(now, 'Asia/Seoul', 'u'), hm = Utilities.formatDate(now, 'Asia/Seoul', 'HH:mm');
   var today = today_(), due = readAll_('source').filter(function (s) {
-    if (s['방식'] !== '공개' || s['상태'] !== '사용') return false;
-    var o = watchOpt_({ time: s['확인시각'], days: s['요일'], recent: s['최근일수'] });
-    if (o.days === '평일' && dow > 5) return false;
-    var last = String(s['마지막확인'] || '');
-    return hm >= o.time && !(last.slice(0, 10) === today && last.slice(11, 16) >= o.time);
+    return s['방식'] === '공개' && s['상태'] === '사용' && isDue_(s, now);
   });
   if (!due.length) return;
   var budget = 15, made = [], keys = {}, depts = {}, t0 = Date.now();

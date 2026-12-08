@@ -323,6 +323,10 @@ $('goBtn').onclick = function () {
     return call('apiUpload', CODE, { files: f ? [f] : [], url: link, text: text });
   }).then(function (card) {
     clearTimeout(tick);
+    if (card.kind === 'login') {                    // 로그인 게시판: 사무실 PC 수집기에 맡김
+      $('steps').style.display = 'none'; $('link').value = ''; $('text').value = '';
+      $('answer').style.display = ''; $('answer').textContent = '🔒 ' + card.message; refresh(); return;
+    }
     stepsShow(4);
     $('steps').innerHTML = card.steps.map(function (s) { return '<li class="done">' + esc(s.name) + ' — ' + esc(s.msg) + ' <span class="hint">(' + (s.ms / 1000).toFixed(1) + '초)</span></li>'; }).join('');
     FILE = null; $('fileName').textContent = ''; $('link').value = ''; $('text').value = '';
@@ -466,8 +470,8 @@ var SAMPLE = { title: '2026 겨울방학 취업역량 집중 캠프', lines: ['3
                period: '12.10(목) ~ 12.22(화)', target: '3·4학년', place: '화순 교육연수원', badge: '프로그램', url: 'https://example.com' };
 
 function drawSources(list) {
-  $('srcList').innerHTML = (list || []).filter(function (x) { return x.status === '사용'; }).map(function (x) {
-    return '<div class="src"><span class="chip ' + (x.type === '로그인' ? '' : 'on') + '">' + (x.type === '로그인' ? '🔒 포털' : '공개') + '</span><div class="body"><b>' + esc(x.name) + '</b> ' +
+  $('srcList').innerHTML = (list || []).filter(function (x) { return x.status === '사용' || x.status === '1회'; }).map(function (x) {
+    return '<div class="src"><span class="chip ' + (x.type === '로그인' ? '' : 'on') + '">' + (x.type === '로그인' ? '🔒 포털' : '공개') + (x.status === '1회' ? ' · 1회 요청' : '') + '</span><div class="body"><b>' + esc(x.name) + '</b> ' +
       '<span class="chip">' + esc(x.days + ' ' + x.time + ' · 최근 ' + x.recent + '일') + '</span>' +
       '<span class="meta">' + esc(x.lastChecked ? String(x.lastChecked).slice(5, 16) + ' · ' : '') + esc(x.lastResult || '') + '</span><div class="u">' + esc(x.url) + '</div>' +
       '<div class="wopt" id="we-' + x.id + '" style="margin-left:0"><input type="time" step="900" value="' + esc(x.time) + '">' +
