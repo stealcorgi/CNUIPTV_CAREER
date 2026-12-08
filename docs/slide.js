@@ -86,6 +86,9 @@
     '.sl-cb p b{color:var(--a);margin-right:.4em}',
     '.sl-cq{position:absolute;right:2.2%;bottom:5%;background:#fff;border-radius:10px;padding:6px;box-shadow:0 4px 14px rgba(0,0,0,.2)}',
     '.sl-cq svg{width:100%;height:100%;display:block}',
+    '.sl-badge.dday{background:#e53935;color:#fff}',
+    '.sl.big .sl-title{color:var(--a);font-weight:900;font-size:84px}',
+    '.sl.big.text .sl-title{font-size:112px}',
     '.sl-cap{position:absolute;left:0;right:0;bottom:0;padding:24px 40px;font-size:44px;font-weight:700;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.75))}'
   ].join('\n');
 
@@ -157,7 +160,8 @@
     var rows = th.layout === 'poster' ? [['기간', it.period], ['장소', it.place]]
                                       : [['기간', it.period], ['대상', it.target], ['장소', it.place], ['신청', it.apply]];
     rows.forEach(function (p) { if (p[1]) meta += '<dt>' + p[0] + '</dt><dd>' + esc(p[1]) + '</dd>'; });
-    var badges = '';
+    var badges = '', dd = dday(it);
+    if (dd) badges += '<span class="sl-badge dday">' + dd + '</span>';
     if (it.badge) badges += '<span class="sl-badge">' + esc(it.badge) + '</span>';
     if (it.dept) badges += '<span class="sl-badge dept">' + esc(it.dept) + '</span>';
     var lines = (it.lines || []).filter(Boolean).slice(0, 3).map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('');
@@ -185,7 +189,7 @@
     var x = 19.2 * a.x, y = 10.8 * a.y, w = 19.2 * a.w, h = 10.8 * a.h;
     box.className = 'sl-tbox';
     box.style.cssText = 'left:' + x + 'px;top:' + y + 'px;width:' + w + 'px;height:' + h + 'px;color:' + th.titleColor;
-    if (t) { box.appendChild(t); t.style.fontSize = Math.max(34, Math.min(72, h * 0.42)) + 'px'; }
+    if (t) { box.appendChild(t); t.style.fontSize = Math.max(34, Math.min(72, h * 0.42)) * (sl.classList.contains('big') ? 1.2 : 1) + 'px'; }
     sl.appendChild(box);
     if (b && !b.children.length) b.remove();
   }
@@ -252,6 +256,14 @@
     return new Promise(function (ok) { var im = new Image(); im.onload = function () { ok(true); }; im.onerror = function () { ok(false); }; im.src = url; });
   }
 
+  /* 꾸밈: 마감 D-day (송출 끝 날짜 = 마감일) */
+  function dday(it) {
+    if (!it.style || !it.style.dday || !/^\d{4}-\d{2}-\d{2}$/.test(String(it.end || ''))) return '';
+    var t = new Date(), a = Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()), p = String(it.end).split('-');
+    var n = Math.round((Date.UTC(+p[0], +p[1] - 1, +p[2]) - a) / 86400000);
+    return n > 0 ? '마감 D-' + n : n === 0 ? '오늘 마감' : '';
+  }
+
   function qrLink(it, th) { return String(it.qr || th.qrUrl || it.url || '').trim(); }
 
   /* 한 화면에 여러 건: 글자 칸 + 포스터 칸을 합친 자리를 2칸(좌우 또는 위아래)·4칸(2×2)으로 나눈다 */
@@ -276,8 +288,8 @@
                  .map(function (p) { return '<p><b>' + p[0] + '</b>' + esc(p[1]) + '</p>'; }).join('');
       html += '<div class="sl-cell" style="left:' + (X + (i % cols) * (cw + gap)) + 'px;top:' + (Y + Math.floor(i / cols) * (ch + gap)) + 'px;width:' + cw + 'px;height:' + ch + 'px;font-size:' + fs + 'px">' +
         (img ? '<div class="sl-cimg"><img src="' + esc(img) + '" alt=""></div>' : '') +
-        '<div class="sl-cb" style="padding-right:' + (q ? qs * 0.6 : 0) + 'px">' + (it.badge ? '<span class="sl-badge">' + esc(it.badge) + '</span>' : '') +
-          '<h2>' + esc(it.title || '제목 확인 필요') + '</h2>' + meta + '</div>' + q + '</div>';
+        '<div class="sl-cb" style="padding-right:' + (q ? qs * 0.6 : 0) + 'px">' + (dday(it) ? '<span class="sl-badge dday">' + dday(it) + '</span>' : '') + (it.badge ? '<span class="sl-badge">' + esc(it.badge) + '</span>' : '') +
+          '<h2' + (it.style && it.style.big ? ' style="color:var(--a)"' : '') + '>' + esc(it.title || '제목 확인 필요') + '</h2>' + meta + '</div>' + q + '</div>';
     });
     sl.innerHTML = html + (th.titleArea ? '<h1 class="sl-title">알려드립니다</h1>' : '');
     if (th.titleArea) placeTitle(sl, th);
@@ -300,7 +312,7 @@
     box.innerHTML = '';
     var sl = document.createElement('div');
     var hasImg = !!imageUrl(item.image);
-    sl.className = 'sl' + (hasImg ? '' : ' text') + (th.layout === 'poster' && hasImg && !th.area ? ' lay-poster' : '') + (th.area ? ' lay-custom' : '') + (th.soft ? ' soft' : '');
+    sl.className = 'sl' + (hasImg ? '' : ' text') + (th.layout === 'poster' && hasImg && !th.area ? ' lay-poster' : '') + (th.area ? ' lay-custom' : '') + (th.soft ? ' soft' : '') + (item.style && item.style.big ? ' big' : '');
     sl.style.cssText = '--c:' + th.color + ';--a:' + th.accent + ';--ai:' + th.ink + ';--bg:' + th.bg +
                        ';--card:' + th.card + ';--bri:' + th.bright;
     sl.innerHTML = html(item, th);

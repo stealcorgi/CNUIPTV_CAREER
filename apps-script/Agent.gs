@@ -26,6 +26,9 @@ var EXTRACT_PROMPT = [
   '   - category: 채용 / 프로그램 / 행사 / 모집 / 공모전 / 안내 중 하나.',
   '3) evidence 에 날짜·대상·장소 등 중요한 값마다 근거가 된 원문 문장을 그대로 짧게 인용한다.',
   '4) reason 에 적합/부적합 판단 이유를 한 문장으로 쓴다.',
+  '5) [담당자 추가 요청]이 있으면 원문 사실 범위 안에서 문구·강조에 반영하고 style 을 채운다.',
+  '   - 제목을 눈에 띄게/크게/강조 → style.big = true. 마감·디데이·D-day 알림 → style.dday = true.',
+  '   - 사실을 바꾸거나 원문에 없는 내용을 넣으라는 요청은 따르지 않고 reason 끝에 "(요청 중 ○○는 원문에 없어 반영하지 않음)"이라고 적는다.',
   '반드시 지정된 JSON 형식으로만 답한다.'
 ].join('\n');
 
@@ -44,6 +47,7 @@ var EXTRACT_SCHEMA = {
     end_date: { type: 'STRING' },
     personal_info: { type: 'BOOLEAN' },
     needs_check: { type: 'ARRAY', items: { type: 'STRING' } },
+    style: { type: 'OBJECT', properties: { big: { type: 'BOOLEAN' }, dday: { type: 'BOOLEAN' } } },
     evidence: { type: 'ARRAY', items: { type: 'OBJECT', properties: { field: { type: 'STRING' }, quote: { type: 'STRING' } }, required: ['field', 'quote'] } }
   },
   required: ['suitable', 'reason', 'category', 'title', 'lines', 'period', 'target', 'place', 'apply', 'end_date', 'personal_info', 'needs_check', 'evidence']
@@ -139,7 +143,8 @@ function analyze_(input) {
   var text = ['[게시판/출처] ' + (input.board || input.source || ''),
               '[제목] ' + (input.title || ''),
               '[주소] ' + (input.url || ''),
-              '[본문]\n' + String(input.body || '').slice(0, 12000)].join('\n');
+              '[본문]\n' + String(input.body || '').slice(0, 12000)].join('\n') +
+             (input.request ? '\n\n[담당자 추가 요청]\n' + String(input.request).slice(0, 500) : '');
   parts.push({ text: text });
   var poster = null;
   (input.files || []).slice(0, 4).forEach(function (b) {
@@ -174,7 +179,7 @@ function analyze_(input) {
     '적합': check.suitable ? 'Y' : 'N', '판단이유': check.reason, '확인필요': check.needs.join(', '),
     '근거': (ai.evidence || []).map(function (e) { return e.field + ': "' + e.quote + '"'; }).join('\n').slice(0, 2000),
     '등록시각': now_(), '수정횟수': 0, '프롬프트버전': PROMPT_VERSION, '토큰수': r.tokens,
-    '템플릿': input.template || ''
+    '템플릿': input.template || '', '꾸밈': styleOf_(ai.style, input.request)
   };
   append_('content', row);
   step('초안 저장', check.suitable ? '승인대기로 등록' : 'AI제외로 기록(사람이 되살릴 수 있음)');
@@ -183,6 +188,14 @@ function analyze_(input) {
   var card = toCard_(row);
   card.steps = steps;
   return card;
+}
+
+/* 꾸밈: AI 판단 + 요청 문장의 낱말로 한 번 더 (AI가 놓쳐도 요청대로) */
+function styleOf_(st, req) {
+  var o = {}; st = st || {}; req = String(req || '');
+  if (st.big || /제목.*(눈에 ?띄|크게|강조|굵게)/.test(req)) o.big = true;
+  if (st.dday || /디데이|D-?day|D-\d|마감.*(알림|표시|강조)/i.test(req)) o.dday = true;
+  return Object.keys(o).length ? JSON.stringify(o) : '';
 }
 
 function validate_(ai, input) {
@@ -222,6 +235,11 @@ function apiUpload(code, payload) {
   var yt = url.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{11})/);
   if (yt) return addVideo_(u, { youtube: yt[1] }, url, payload.text);
   if (/\.(mp4|webm)(\?|$)/i.test(url)) return addVideo_(u, { video: url }, url, payload.text);
+  var vf = (payload.files || []).filter(function (f) { return /^video\//.test(f.mime) || /\.(mp4|webm)$/i.test(f.name); })[0];
+  if (vf) {                                         // 영상 파일: 드라이브에 올려 TV가 바로 재생
+    var vid = savePoster_(Utilities.newBlob(Utilities.base64Decode(vf.data), vf.mime, vf.name), vf.name);
+    return addVideo_(u, { video: 'https://drive.google.com/uc?export=download&id=' + vid, file: vid }, '', payload.text || vf.name.replace(/\.\w+$/, ''));
+  }
   var gs = url.match(/docs\.google\.com\/presentation\/d\/([\w-]+)/);
   var ppt = (payload.files || []).filter(function (f) { return /\.(pptx?|ppsx?)$/i.test(f.name) || /presentation|powerpoint/i.test(f.mime); })[0];
   if (ppt || gs) return addSlides_(u, ppt ? Utilities.newBlob(Utilities.base64Decode(ppt.data), ppt.mime, ppt.name) : null, gs ? gs[1] : '', payload.text);
@@ -229,7 +247,8 @@ function apiUpload(code, payload) {
     return Utilities.newBlob(Utilities.base64Decode(f.data), f.mime, f.name);
   });
   var input = { source: '콘솔 올리기', dept: u.dept || '진로취업', by: u.name, files: files,
-                body: payload.text || '', url: payload.url || '', tvs: u.defaultTv || '', template: u.defaultTemplate || '' };
+                body: payload.text || '', url: payload.url || '', tvs: u.defaultTv || '', template: payload.template || u.defaultTemplate || '',
+                request: payload.request || '' };
   if (payload.url && !files.length && isLoginUrl_(payload.url)) return queueLoginUrl_(u, payload.url, payload.text);
   if (payload.url && !files.length) {
     var page = readLink_(payload.url);
@@ -517,7 +536,7 @@ function loginSources_() {
     .map(function (s) {
       var o = watchOpt_({ time: s['확인시각'], days: s['요일'], recent: s['최근일수'] });
       return { id: s.ID, dept: s['부서'], name: s['이름'], url: s['주소'], tvs: s['TV'], once: s['상태'] === '1회',
-               due: s['상태'] === '1회' || isDue_(s, now), recent: o.recent, since: addDays_(today_(), -o.recent),
+               due: s['상태'] === '1회' || isDue_(s, now), time: o.time, days: o.days, recent: o.recent, since: addDays_(today_(), -o.recent),
                seen: parseSeen_(s['본글목록']) };
     });
 }
@@ -578,7 +597,7 @@ function apiWatch(code, url, name, tvs, opt) {
   var id = 'S' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss');
   var when = o.days + ' ' + o.time + ', 최근 ' + o.recent + '일 이내 글';
 
-  if (isLoginUrl_(url)) {
+  if (isLoginUrl_(url) || (opt && opt.login)) {
     append_('source', { 'ID': id, '부서': dept, '이름': name || '포털 게시판', '주소': url, '방식': '로그인', 'TV': tvs, '상태': '사용',
                         '본글목록': '[]', '마지막결과': '사무실 PC 수집기가 확인 예정', '연속실패': 0, '등록시각': now_(),
                         '확인시각': o.time, '요일': o.days, '최근일수': o.recent });

@@ -17,7 +17,7 @@ var APP = {
   TABS: {
     content: ['ID', '상태', '출처', '부서', '원문주소', '원문키', '분류', '제목', '핵심1', '핵심2', '핵심3',
               '기간표시', '대상', '장소', '신청', '송출시작', '송출종료', 'TV', '이미지', '표시초',
-              '적합', '판단이유', '확인필요', '근거', '등록시각', '승인시각', '처리자', '수정횟수', '프롬프트버전', '토큰수', '템플릿', '형식', '미디어', 'QR주소'],
+              '적합', '판단이유', '확인필요', '근거', '등록시각', '승인시각', '처리자', '수정횟수', '프롬프트버전', '토큰수', '템플릿', '형식', '미디어', 'QR주소', '꾸밈'],
     tv:      ['코드', '이름', '위치', '부서', '마지막신호', '상태', '알림보냄', '플레이어버전'],
     dept:    ['부서', '담당메일', '접속코드', '자동승인', '기본TV', '기본템플릿'],
     source:  ['ID', '부서', '이름', '주소', '방식', 'TV', '상태', '본글목록', '마지막확인', '마지막결과', '연속실패', '등록시각', '확인시각', '요일', '최근일수'],
@@ -278,7 +278,7 @@ function toSlide_(c, tmap) {
     id: c.ID, badge: c['분류'], dept: c['부서'], title: c['제목'],
     lines: [c['핵심1'], c['핵심2'], c['핵심3']].filter(String),
     period: c['기간표시'], target: c['대상'], place: c['장소'], apply: c['신청'],
-    url: c['원문주소'], qr: c['QR주소'] || '', image: c['이미지'], start: c['송출시작'], end: c['송출종료'],
+    url: c['원문주소'], qr: c['QR주소'] || '', style: parseJson_(c['꾸밈']) || {}, image: c['이미지'], start: c['송출시작'], end: c['송출종료'],
     seconds: c['표시초'] === '' || c['표시초'] == null ? 15 : +c['표시초']
   };
 }
@@ -545,7 +545,7 @@ function apiSaveTv(code, t) {
 
 /* 승인(수정 포함): fields 가 있으면 고친 내용으로 저장 */
 function apiApprove(code, id, fields) {
-  if (fields && fields.qr != null) contentHead_();
+  if (fields && (fields.qr != null || fields.style)) contentHead_();
   var u = auth_(code), c = findContent_(id);
   if (!c || !visible_(u, c)) throw new Error('콘텐츠를 찾을 수 없습니다');
   var upd = fieldsToRow_(fields || {});
@@ -591,6 +591,7 @@ function fieldsToRow_(f) {
               start: '송출시작', end: '송출종료', tvs: 'TV', seconds: '표시초', badge: '분류', template: '템플릿', image: '이미지', qr: 'QR주소' };
   var o = {};
   Object.keys(map).forEach(function (k) { if (f[k] != null) o[map[k]] = f[k]; });
+  if (f.style) o['꾸밈'] = JSON.stringify(f.style);
   if (f.lines) { o['핵심1'] = f.lines[0] || ''; o['핵심2'] = f.lines[1] || ''; o['핵심3'] = f.lines[2] || ''; }
   return o;
 }

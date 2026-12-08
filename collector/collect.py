@@ -10,8 +10,10 @@
      최근 N일 이내 새 글을 하나씩 열어 본문 글자와 큰 그림(포스터)을 웹앱에 보낸다 → AI 초안 → 승인대기.
      글 하나 주소면 그 글만.
   4) 로그인이 풀려 있으면 '포털 로그인 필요' 알림을 하루 한 번 보낸다.
+  5) 로그인 게시판의 업데이트 시간 5분 전에 로그인이 풀려 있으면, 이 PC 화면에 학교 로그인 창을 띄운다.
+     사람이 직접 로그인(비밀번호·MFA)하면 그 세션을 이 수집기 전용 파일(state/agent_login.json)에 저장한다.
 
-  실행:  python collect.py            (Windows 작업이 10분마다 실행)
+  실행:  python collect.py            (Windows 작업이 5분마다 실행)
          python collect.py --dry URL  (시험: 웹앱에 초안을 만들지 않고 읽은 내용만 출력)
 """
 import base64
@@ -32,6 +34,9 @@ API, TOKEN = CFG["api_url"], CFG["token"]
 SOURCE_STATE = Path(CFG.get("school_state", str(HERE.parent.parent / "iptv-jobs" / "school_state.json")))
 STATE_DIR = HERE / "state"
 COPY = STATE_DIR / "school_state_copy.json"
+OWN = STATE_DIR / "agent_login.json"          # 로그인 창에서 사람이 로그인한 세션 (수집기 전용)
+CAPD = "https://capd.jnu.ac.kr/"
+PRELOGIN_MIN = 5
 LOG_DIR = HERE / "logs"
 LOGIN_URL = "https://portal.jnu.ac.kr/Common/Login/Login.aspx?rdUrl=http://capd.jnu.ac.kr"
 MAX_POSTS = 10
@@ -257,23 +262,100 @@ def alert_login_once():
         log(f"알림 실패: {first_line(e)}")
 
 
+def use_state():
+    """쓸 로그인 세션을 복사본으로 준비한다. 수집기 전용 세션이 운영 세션보다 새것이면 그걸 쓴다. 원본은 읽기만."""
+    STATE_DIR.mkdir(exist_ok=True)
+    own_new = OWN.exists() and (not SOURCE_STATE.exists() or OWN.stat().st_mtime > SOURCE_STATE.stat().st_mtime)
+    if own_new:
+        shutil.copyfile(OWN, COPY)
+    elif SOURCE_STATE.exists():
+        shutil.copyfile(SOURCE_STATE, COPY)
+    else:
+        return None
+    return "own" if own_new else "ops"
+
+
+def prelogin(sources):
+    """업데이트 시간 5분 전: 로그인이 풀려 있으면 화면에 학교 로그인 창을 띄우고 사람이 로그인할 때까지 기다린다."""
+    now = datetime.now()
+    soon = []
+    for s in sources:
+        if s.get("once") or not s.get("time"):
+            continue
+        if s.get("days") == "평일" and now.weekday() >= 5:
+            continue
+        hh, mm = (int(x) for x in s["time"].split(":")[:2])
+        at = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
+        if 0 < (at - now).total_seconds() <= (PRELOGIN_MIN + 1) * 60:
+            soon.append(s["time"])
+    if not soon:
+        return
+    STATE_DIR.mkdir(exist_ok=True)
+    flag = STATE_DIR / f"prelogin_{date.today():%Y%m%d}_{min(soon).replace(':', '')}.flag"
+    if flag.exists():
+        return
+    flag.touch()
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as p:
+        has = use_state()
+        if has:                                      # 1) 창 없이 먼저 확인
+            b = p.chromium.launch(headless=True)
+            try:
+                c = b.new_context(storage_state=str(COPY), locale="ko-KR")
+                pg = c.new_page()
+                try:
+                    open_url(pg, CAPD)
+                    log(f"로그인 확인({min(soon)} 업데이트 전): 이미 로그인됨")
+                    return
+                except SessionExpired:
+                    pass
+                except Exception as e:  # noqa: BLE001
+                    log(f"로그인 확인 실패: {first_line(e)}")
+            finally:
+                b.close()
+        log(f"로그인 창을 띄웁니다 ({min(soon)} 업데이트 {PRELOGIN_MIN}분 전)")
+        b = p.chromium.launch(headless=False, args=["--start-maximized"])   # 2) 화면에 로그인 창
+        try:
+            c = b.new_context(storage_state=str(COPY) if has else None, locale="ko-KR", no_viewport=True)
+            pg = c.new_page()
+            pg.goto(LOGIN_URL, wait_until="domcontentloaded", timeout=60000)
+            pg.bring_to_front()
+            end = time.time() + 10 * 60
+            while time.time() < end:
+                try:
+                    if "capd.jnu.ac.kr" in pg.url and logged_in(pg):
+                        c.storage_state(path=str(OWN))   # 수집기 전용 파일에만 저장
+                        log("학교 로그인 완료 → 수집기 세션 저장")
+                        return
+                except Exception:  # noqa: BLE001 - 페이지 이동 중
+                    pass
+                pg.wait_for_timeout(3000)
+            log("10분 안에 로그인하지 않아 창을 닫습니다")
+        finally:
+            b.close()
+
+
 def main():
     dry = "--dry" in sys.argv
     if dry:
         url = sys.argv[sys.argv.index("--dry") + 1]
         sources = [{"id": "DRY", "name": "시험", "url": url, "due": True, "since": "", "seen": []}]
     else:
-        sources = [s for s in api_get(action="sources").get("sources", []) if s.get("due")]
+        allsrc = api_get(action="sources").get("sources", [])
+        try:
+            prelogin(allsrc)
+        except Exception as e:  # noqa: BLE001
+            log(f"로그인 창 오류: {first_line(e)}")
+        sources = [s for s in allsrc if s.get("due")]
         if not sources:
             return
     log(f"확인할 곳 {len(sources)}개")
-    if not SOURCE_STATE.exists():
+    which = use_state()                          # 원본은 읽기만 한다
+    if not which:
         log("로그인 세션 파일이 없습니다 (아침 '학교 로그인 (IPTV)' 필요)")
         if not dry:
             alert_login_once()
         return
-    STATE_DIR.mkdir(exist_ok=True)
-    shutil.copyfile(SOURCE_STATE, COPY)          # 원본은 읽기만 한다
 
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
@@ -300,6 +382,8 @@ def main():
                         except Exception:  # noqa: BLE001
                             pass
             ctx.storage_state(path=str(COPY))    # 갱신된 쿠키는 복사본에만
+            if which == "own":
+                ctx.storage_state(path=str(OWN))
         finally:
             browser.close()
 

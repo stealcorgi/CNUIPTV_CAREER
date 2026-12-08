@@ -31,6 +31,7 @@
   .drop { border:3px dashed #b9c6dd; border-radius:16px; padding:34px 16px; text-align:center; background:#fafcff; cursor:pointer; }
   .drop.over { border-color:var(--blue); background:#eef3ff; }
   .drop b { font-size:20px; display:block; margin-bottom:6px; }
+  .sel { width:100%; padding:11px 12px; border:1px solid var(--line); border-radius:10px; background:#fff; font:inherit; }
   input[type=text], input[type=url], input[type=date], textarea, input[type=number] { font:inherit; width:100%; padding:11px 12px; border:1px solid var(--line); border-radius:10px; background:#fff; }
   textarea { min-height:64px; resize:vertical; }
   .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
@@ -175,8 +176,8 @@
         <h2>CNU IPTV 도우미</h2>
         <p class="what">IPTV에 송출할 파일이나 링크를 주면 AI가 알아서 만들어줘요.<br>직접 송출순서와 기간 등을 조정하고 IPTV가 꺼지면 알려줍니다.</p>
         <div class="tiles">
-          <button data-go="tpl"><svg viewBox="0 0 96 96"><rect x="14" y="18" width="62" height="48" rx="4" fill="#cfe9fb" stroke="#1f2933" stroke-width="2.5"/><rect x="14" y="18" width="62" height="9" fill="#9fd3f5" stroke="#1f2933" stroke-width="2.5"/><circle cx="31" cy="40" r="6" fill="#ffe27a" stroke="#1f2933" stroke-width="2.2"/><path d="M18 62l18-14 12 9 12-12 14 13" fill="none" stroke="#1f2933" stroke-width="2.5" stroke-linejoin="round"/><path d="M62 54l20-20 6 6-20 20-9 3z" fill="#ffc6c6" stroke="#1f2933" stroke-width="2.5" stroke-linejoin="round"/></svg><b>템플릿관리</b><small>TV 화면 디자인</small></button>
           <button data-go="req"><svg viewBox="0 0 96 96"><path d="M20 40h12l30-16v48L32 56H20z" fill="#ffe9a8" stroke="#1f2933" stroke-width="2.5" stroke-linejoin="round"/><rect x="14" y="40" width="10" height="16" rx="2" fill="#fff" stroke="#1f2933" stroke-width="2.5"/><path d="M30 56l6 18h8l-4-17" fill="#cfe9fb" stroke="#1f2933" stroke-width="2.5" stroke-linejoin="round"/><path d="M70 36c5 3 5 21 0 24M76 30c9 6 9 30 0 36" fill="none" stroke="#1f2933" stroke-width="2.5" stroke-linecap="round"/></svg><b>홍보요청</b><small>게시판·링크·파일 맡기기</small></button>
+          <button data-go="tpl"><svg viewBox="0 0 96 96"><rect x="14" y="18" width="62" height="48" rx="4" fill="#cfe9fb" stroke="#1f2933" stroke-width="2.5"/><rect x="14" y="18" width="62" height="9" fill="#9fd3f5" stroke="#1f2933" stroke-width="2.5"/><circle cx="31" cy="40" r="6" fill="#ffe27a" stroke="#1f2933" stroke-width="2.2"/><path d="M18 62l18-14 12 9 12-12 14 13" fill="none" stroke="#1f2933" stroke-width="2.5" stroke-linejoin="round"/><path d="M62 54l20-20 6 6-20 20-9 3z" fill="#ffc6c6" stroke="#1f2933" stroke-width="2.5" stroke-linejoin="round"/></svg><b>템플릿관리</b><small>TV 화면 디자인</small></button>
           <button data-go="wait"><svg viewBox="0 0 96 96"><rect x="20" y="14" width="50" height="66" rx="4" fill="#fff" stroke="#1f2933" stroke-width="2.5"/><rect x="34" y="9" width="22" height="10" rx="3" fill="#cfe9fb" stroke="#1f2933" stroke-width="2.5"/><path d="M29 33l4 4 7-8M29 49l4 4 7-8" fill="none" stroke="#ef6464" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M46 34h16M46 50h16M29 66h22" stroke="#1f2933" stroke-width="2.5" stroke-linecap="round"/><circle cx="70" cy="68" r="15" fill="#b8ecd8" stroke="#1f2933" stroke-width="2.5"/><path d="M66 61v14l11-7z" fill="#1f2933"/></svg><b>송출관리</b><small>승인·순서·기간</small><span class="n" id="nWaitHome" style="display:none"></span></button>
           <button data-go="tv"><svg viewBox="0 0 96 96"><path d="M36 14l12 12 12-12" fill="none" stroke="#1f2933" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="12" y="26" width="72" height="48" rx="6" fill="#ffd6d6" stroke="#1f2933" stroke-width="2.5"/><rect x="19" y="33" width="50" height="34" rx="3" fill="#fff" stroke="#1f2933" stroke-width="2.2"/><circle cx="76" cy="40" r="3" fill="#1f2933"/><circle cx="76" cy="50" r="3" fill="#1f2933"/><path d="M30 74l-4 8M66 74l4 8" stroke="#1f2933" stroke-width="2.5" stroke-linecap="round"/><path d="M33 50h22M33 58h14" stroke="#0f8c7e" stroke-width="3" stroke-linecap="round"/></svg><b>TV관리</b><small>켜짐 확인·TV 추가</small></button>
         </div>
@@ -190,7 +191,7 @@
           <div class="stat" data-go="tv"><div class="c"><em id="hOff">0</em>대</div><span>TV 꺼짐</span></div>
         </div>
         <div class="lines">
-          <div data-go="req">자동으로 확인하는 게시판 <i></i> <u id="hSrc">0곳</u></div>
+          <div data-go="req-auto">매일 자동 업뎃 홍보 <i></i> <u id="hSrc">0곳</u></div>
           <div data-go="wait">AI가 걸러낸 글 (최근 7일) <i></i> <u id="hSkip">0건</u></div>
         </div>
         <div class="foot"><b>도우미의 역할</b>
@@ -205,8 +206,8 @@
 
   <nav id="topnav" style="display:none">
     <button data-tab="home" class="gohome">🏠 처음</button>
-    <button data-tab="tpl">(1) 템플릿관리</button>
-    <button data-tab="req">(2) 홍보요청</button>
+    <button data-tab="req">(1) 홍보요청</button>
+    <button data-tab="tpl">(2) 템플릿관리</button>
     <button data-tab="wait" data-grp="send">(3) 송출관리 <span class="n" id="nWait" style="display:none"></span></button>
     <button data-tab="tv">(4) TV관리</button>
   </nav>
@@ -216,7 +217,7 @@
 
   <!-- (1) 템플릿관리 -->
   <div class="subnav" id="tplNav" style="display:none">
-    <button data-sub="list">템플릿 선택</button><button data-sub="make">템플릿 생성</button><button data-sub="tune">세부조정</button>
+    <button data-sub="make">템플릿 생성</button><button data-sub="list">템플릿 선택</button><button data-sub="tune">세부조정</button>
   </div>
   <section id="tab-tpl" style="display:none">
     <div class="card" id="tpl-list"><b>🎨 템플릿 목록</b>
@@ -275,31 +276,53 @@
     </div>
   </section>
 
-  <!-- (2) 홍보요청 -->
+  <!-- (1) 홍보요청 -->
+  <div class="subnav" id="reqNav" style="display:none">
+    <button data-sub="one">건별 홍보</button><button data-sub="auto">자동 홍보</button>
+  </div>
   <section id="tab-req" style="display:none">
-    <div class="card">
-      <div class="drop" id="drop"><b>포스터 사진·PDF·PPT를 여기에 끌어다 놓으세요</b>또는 눌러서 파일 고르기 (휴대폰이면 사진 찍기) · PPT는 장마다 넘기며 송출
-        <input type="file" id="file" accept="image/*,application/pdf,.ppt,.pptx,.pps,.ppsx" style="display:none"></div>
+    <div id="req-one">
+    <div class="card f">
+      <label style="margin-top:0">템플릿</label>
+      <select id="rTpl" class="sel"></select>
+      <label>사진·영상 파일</label>
+      <div class="drop" id="drop"><b>사진이나 영상 파일을 여기에 추가하세요</b>끌어다 놓거나 눌러서 고르기 (휴대폰이면 사진 찍기) · 포스터 사진·PDF·PPT·영상(mp4)
+        <input type="file" id="file" accept="image/*,video/mp4,video/webm,application/pdf,.ppt,.pptx,.pps,.ppsx" style="display:none"></div>
       <div id="fileName" class="hint"></div>
-      <div class="row" style="margin-top:12px"><input type="text" id="link" placeholder="또는 홍보 글 주소·유튜브 영상 주소·구글 슬라이드 주소를 붙여 넣기"></div>
-      <label class="watch"><input type="checkbox" id="watch"><span><b>이 주소는 게시판이에요 — 매일 아침 새 글을 자동으로 가져와 주세요</b><br>
-        <span class="hint" style="margin:0">정한 시각마다 새 글을 확인해 초안을 만들고 승인 메일을 보냅니다. 학교 로그인이 필요한 포털 게시판도 등록할 수 있어요.</span></span></label>
-      <div class="wopt" id="wopt">
-        <span>확인 시각</span><input type="time" id="wTime" value="08:30" step="900">
-        <select id="wDays"><option value="평일">평일만</option><option value="매일">매일 (주말 포함)</option></select>
-        <span>최근</span><input type="number" id="wRecent" value="7" min="1" max="90"><span>일 이내 글을 홍보</span>
-        <span class="hint" style="margin:0;width:100%">문장에 「매일 오후 2시」「최근 3주」처럼 쓰면 자동으로 채워져요. 마감이 지난 글은 빼고, 송출은 항상 승인 후에 됩니다.</span>
-      </div>
-      <div style="margin-top:12px"><textarea id="text" placeholder="또는 한 문장으로 말하기 — 예: 「겨울 취업캠프 모집 공고 TV1에 다음 주 금요일까지 띄워 줘」, 「취업캠프 송출 내려 줘」"></textarea></div>
-      <button class="primary" id="goBtn" style="width:100%;margin-top:12px;padding:14px;font-size:18px">AI에게 맡기기</button>
-      <p class="hint">파일·링크가 있으면 슬라이드 초안을 만들고, 문장만 있으면 명령으로 알아듣습니다. 실제 송출은 항상 [확인]을 눌러야 시작됩니다.</p>
+      <label>이미지나 영상 주소 붙여 넣기</label>
+      <input type="url" id="link" placeholder="홍보 글 주소 · 이미지 주소 · 유튜브 주소 · 구글 슬라이드 주소">
+      <label>추가 요청</label>
+      <textarea id="text" placeholder="예: 제목은 눈에 띄게 하고, 마감기간 디데이 알림을 해줘."></textarea>
+      <button class="primary" id="goBtn" style="width:100%;margin-top:14px;padding:14px;font-size:18px">AI에게 맡기기</button>
+      <p class="hint">AI가 슬라이드 초안을 만들어 승인대기로 보냅니다. 실제 송출은 항상 [승인]을 눌러야 시작돼요. 파일·주소 없이 「취업캠프 송출 내려 줘」처럼 문장만 쓰면 명령으로 알아듣습니다.</p>
       <ul class="steps" id="steps" style="display:none"></ul>
       <div class="answer" id="answer" style="display:none"></div>
     </div>
     <div id="draft"></div>
-    <div class="card"><b>📡 매일 자동으로 확인하는 게시판</b>
+    </div>
+
+    <div id="req-auto" style="display:none">
+    <div class="card f">
+      <label style="margin-top:0">게시판 주소 (목록 페이지)</label>
+      <input type="url" id="aLink" placeholder="https://… 새 글이 올라오는 게시판 목록 주소">
+      <label>목록에 보일 이름 (선택)</label>
+      <input type="text" id="aName" placeholder="예: 취업포털 채용공고">
+      <label>업데이트 시간</label>
+      <div class="wopt" style="display:flex;margin:0">
+        <input type="time" id="wTime" value="08:30" step="300">
+        <select id="wDays"><option value="평일">평일만</option><option value="매일">매일 (주말 포함)</option></select>
+        <span>최근</span><input type="number" id="wRecent" value="7" min="1" max="90"><span>일 이내 글을 홍보</span>
+      </div>
+      <label class="watch"><input type="checkbox" id="aLogin"><span><b>학교 로그인이 필요한 게시판이에요</b><br>
+        <span class="hint" style="margin:0">체크하면 연결 창이 열려요 — 거기서 학교 로그인이 되는지 확인해 주세요. 매일 업데이트 시간 5분 전에 수집 PC에 학교 로그인 창이 자동으로 뜹니다(로그인이 풀려 있을 때만).</span></span></label>
+      <button class="primary" id="aBtn" style="width:100%;margin-top:14px;padding:14px;font-size:18px">자동 홍보 등록</button>
+      <ul class="steps" id="aSteps" style="display:none"></ul>
+      <div class="answer" id="aAnswer" style="display:none"></div>
+    </div>
+    <div class="card"><b>📡 매일 자동 업뎃 홍보 목록</b>
       <div id="srcList"></div>
-      <p class="hint">추가하려면 위 칸에 게시판 <b>목록</b> 주소를 넣고 "매일 아침 새 글을 자동으로" 를 체크한 뒤 [AI에게 맡기기]. 한 문장으로 「이 게시판 매일 오후 2시에 확인해서 최근 3주 글 홍보해 줘 https://…」 라고 해도 됩니다.</p></div>
+      <p class="hint">정한 시간마다 새 글을 확인해 초안을 만들고 승인대기로 보냅니다. 마감이 지난 글은 빼요.</p></div>
+    </div>
   </section>
 
   <!-- (3) 송출관리: 승인대기 -->
@@ -396,13 +419,28 @@ function openFromLink() {
 /* ---------- 탭 ---------- */
 document.querySelectorAll('#tplNav button').forEach(function (b) { b.onclick = function () { tplSub(b.dataset.sub); }; });
 document.querySelectorAll('#topnav button, #sendNav button').forEach(function (b) { b.onclick = function () { tab(b.dataset.tab); }; });
-document.querySelectorAll('#tab-home [data-go]').forEach(function (b) { b.onclick = function () { tab(b.dataset.go); }; });
+document.querySelectorAll('#tab-home [data-go]').forEach(function (b) { b.onclick = function () { var g = b.dataset.go.split('-'); tab(g[0]); if (g[1]) reqSub(g[1]); }; });
+document.querySelectorAll('#reqNav button').forEach(function (b) { b.onclick = function () { reqSub(b.dataset.sub); }; });
+var REQSUB = 'one';
+function reqSub(x) {
+  REQSUB = x;
+  document.querySelectorAll('#reqNav button').forEach(function (b) { b.classList.toggle('on', b.dataset.sub === x); });
+  $('req-one').style.display = x === 'one' ? '' : 'none'; $('req-auto').style.display = x === 'auto' ? '' : 'none';
+  if (x === 'one') fillTplSelect();
+}
+function fillTplSelect() {
+  var sel = $('rTpl'), keep = sel.value || USER.defaultTemplate || 'cnu_notice';
+  sel.innerHTML = TEMPLATES.map(function (t) { return '<option value="' + esc(t.id) + '">' + esc(t.name) + '</option>'; }).join('');
+  sel.value = tplById(keep) ? keep : (USER.defaultTemplate || 'cnu_notice');
+}
 var SEND = ['wait', 'live', 'prog'];
 function tab(t) {
   var send = SEND.indexOf(t) >= 0;
   $('topnav').style.display = t === 'home' ? 'none' : '';
   $('sendNav').style.display = send ? '' : 'none';
   $('tplNav').style.display = t === 'tpl' ? '' : 'none';
+  $('reqNav').style.display = t === 'req' ? '' : 'none';
+  if (t === 'req') reqSub(REQSUB);
   document.querySelectorAll('#topnav button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === t || (send && b.dataset.grp === 'send')); });
   document.querySelectorAll('#sendNav button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === t); });
   ['home', 'tpl', 'req', 'wait', 'live', 'prog', 'tv'].forEach(function (x) { $('tab-' + x).style.display = x === t ? '' : 'none'; });
@@ -427,7 +465,8 @@ drop.ondrop = function (e) { e.preventDefault(); drop.classList.remove('over'); 
 $('file').onchange = function () { pick(this.files[0]); };
 function pick(f) {
   if (!f) return;
-  if (f.size > 12 * 1024 * 1024) return toast('파일이 너무 커요 (12MB 이하)');
+  var video = /^video\//.test(f.type);
+  if (f.size > (video ? 30 : 12) * 1024 * 1024) return toast(video ? '영상 파일은 30MB 이하로 골라 주세요 (큰 영상은 유튜브 주소로)' : '파일이 너무 커요 (12MB 이하)');
   FILE = f; $('fileName').textContent = '선택한 파일: ' + f.name;
 }
 function readFile(f) {
@@ -449,18 +488,16 @@ function stepsShow(doneN, nowName) {
 $('goBtn').onclick = function () {
   var link = $('link').value.trim(), text = $('text').value.trim();
   $('answer').style.display = 'none'; $('draft').innerHTML = '';
-  if (!FILE && !link && /https?:\/\//.test(text)) { link = text.match(/https?:\/\/\S+/)[0]; }
-  if (link && !FILE && !$('watch').checked && /매일|아침마다|자동으로|새 ?글|이내/.test(text)) { $('watch').checked = true; fillWatch(text); }
-  if (link && $('watch').checked) return watch(link, watchName(text.replace(link, '')));
   if (!FILE && !link) {
-    if (!text) return toast('포스터, 링크, 문장 중 하나를 넣어 주세요');
-    return command(text);
+    if (!text) return toast('사진·영상 파일이나 주소를 넣어 주세요');
+    if (/https?:\/\//.test(text)) { link = text.match(/https?:\/\/\S+/)[0]; text = text.replace(link, '').trim(); }
+    else return command(text);
   }
   $('goBtn').disabled = true;
   stepsShow(0, 'AI가 내용을 읽고 있어요');
   var tick = setTimeout(function () { stepsShow(1, '날짜·대상·장소를 뽑고 있어요'); }, 2500);
   (FILE ? readFile(FILE) : Promise.resolve(null)).then(function (f) {
-    return call('apiUpload', CODE, { files: f ? [f] : [], url: link, text: text });
+    return call('apiUpload', CODE, { files: f ? [f] : [], url: link, request: text, template: $('rTpl').value });
   }).then(function (card) {
     clearTimeout(tick);
     if (card.kind === 'login') {                    // 로그인 게시판: 사무실 PC 수집기에 맡김
@@ -469,56 +506,38 @@ $('goBtn').onclick = function () {
     }
     stepsShow(4);
     $('steps').innerHTML = card.steps.map(function (s) { return '<li class="done">' + esc(s.name) + ' — ' + esc(s.msg) + ' <span class="hint">(' + (s.ms / 1000).toFixed(1) + '초)</span></li>'; }).join('');
-    FILE = null; $('fileName').textContent = ''; $('link').value = ''; $('text').value = '';
+    FILE = null; $('file').value = ''; $('fileName').textContent = ''; $('link').value = ''; $('text').value = '';
     if (card.status === '승인대기') { refresh().then(function () { tab('wait'); focusCard(card.id); toast('초안을 승인대기로 보냈어요'); }); }
-    else { $('answer').style.display = ''; $('answer').textContent = 'TV 송출에 맞지 않아 제외했어요: ' + card.reason + '\n(잘못 판단했다면 ② 승인대기 아래 "AI가 거른 글"에서 되살릴 수 있어요)'; refresh(); }
+    else { $('answer').style.display = ''; $('answer').textContent = 'TV 송출에 맞지 않아 제외했어요: ' + card.reason + '\n(잘못 판단했다면 (3) 송출관리 → 승인대기 아래 "AI가 거른 글"에서 되살릴 수 있어요)'; refresh(); }
   }).catch(function (e) { clearTimeout(tick); $('steps').style.display = 'none'; err(e); })
     .then(function () { $('goBtn').disabled = false; });
 };
 
-/* 게시판 자동 확인: 문장에서 시각·요일·기간 읽기 (예: 매일 오후 2시, 최근 3주) */
-function parseWatch(t) {
-  var o = {}, m;
-  if ((m = t.match(/(오전|오후|아침|저녁|밤)?\s*(\d{1,2})\s*시\s*(반|(\d{1,2})\s*분)?/))) {
-    var h = +m[2], mi = m[3] === '반' ? 30 : (+m[4] || 0);
-    if (/오후|저녁|밤/.test(m[1] || '') && h < 12) h += 12;
-    o.time = ('0' + h).slice(-2) + ':' + ('0' + mi).slice(-2);
-  } else if ((m = t.match(/(\d{1,2}):(\d{2})/))) o.time = ('0' + m[1]).slice(-2) + ':' + m[2];
-  if (/주말|토요일|일요일|매일매일|하루도/.test(t)) o.days = '매일';
-  else if (/평일/.test(t)) o.days = '평일';
-  if ((m = t.match(/(\d+)\s*(주|일|개월|달)\s*(이내|안|동안|간|전|치|까지)?/)) && !/매일/.test(m[0])) {
-    o.recent = +m[1] * ({ '주': 7, '일': 1, '개월': 30, '달': 30 })[m[2]];
-  }
-  return o;
-}
-function fillWatch(t) {
-  var o = parseWatch(t || '');
-  if (o.time) $('wTime').value = o.time;
-  if (o.days) $('wDays').value = o.days;
-  if (o.recent) $('wRecent').value = Math.min(90, o.recent);
-}
-function watchName(t) {
-  return t.replace(/\d{1,2}:\d{2}|[,.!?]/g, ' ').replace(/(매일|아침마다|확인|자동으로|새 ?글|확인해서|확인해 ?줘|가져와 ?줘|홍보해 ?줘|홍보|게시판|이내|최근|게시물|주말 ?포함|평일|이|글|오전|오후|아침|저녁|\d+\s*(시|분|주|일|개월|달)|반|에|을|를)/g, ' ')
-          .replace(/\s+/g, ' ').trim().slice(0, 20);
-}
-$('watch').onchange = function () { $('wopt').style.display = this.checked ? 'flex' : 'none'; if (this.checked) fillWatch($('text').value); };
-$('text').addEventListener('input', function () { if ($('watch').checked) fillWatch(this.value); });
-
-/* 게시판 자동 확인 등록 */
-function watch(link, name) {
-  $('goBtn').disabled = true;
-  var opt = { time: $('wTime').value, days: $('wDays').value, recent: +$('wRecent').value || 7 };
-  $('steps').style.display = ''; $('steps').innerHTML = '<li class="now">게시판 목록을 읽고, 최근 ' + opt.recent + '일 글을 초안으로 만들고 있어요 (글이 많으면 2~3분)</li>';
+/* ---------- 자동 홍보: 게시판을 정한 시간마다 확인 ---------- */
+$('aLogin').onchange = function () {
+  var u = $('aLink').value.trim();
+  if (!this.checked) return;
+  if (!/^https?:\/\//.test(u)) { toast('게시판 주소를 먼저 넣어 주세요'); this.checked = false; return; }
+  window.open(u, 'cnuLogin', 'width=1100,height=800');           // 연결 창: 학교 로그인 확인
+};
+$('aLink').addEventListener('input', function () { if (/capd\.jnu\.ac\.kr|portal\.jnu\.ac\.kr|sso\.jnu\.ac\.kr/i.test(this.value)) $('aLogin').checked = true; });
+$('aBtn').onclick = function () {
+  var link = $('aLink').value.trim(), btn = this;
+  if (!/^https?:\/\//.test(link)) return toast('게시판 주소(https://…)를 넣어 주세요');
+  var name = $('aName').value.trim() || (function () { try { return new URL(link).hostname.replace(/^www\./, ''); } catch (e) { return '게시판'; } })();
+  var opt = { time: $('wTime').value, days: $('wDays').value, recent: +$('wRecent').value || 7, login: $('aLogin').checked };
+  btn.disabled = true;
+  $('aSteps').style.display = ''; $('aSteps').innerHTML = '<li class="now">' + (opt.login ? '수집 PC에 등록하고 있어요' : '게시판 목록을 읽고, 최근 ' + opt.recent + '일 글을 초안으로 만들고 있어요 (글이 많으면 2~3분)') + '</li>';
   call('apiWatch', CODE, link, name, '', opt).then(function (r) {
-    $('steps').style.display = 'none';
-    var a = $('answer'); a.style.display = '';
+    $('aSteps').style.display = 'none';
+    var a = $('aAnswer'); a.style.display = '';
     a.innerHTML = (r.kind === 'login' ? '🔒 ' : r.kind === 'exists' ? 'ℹ ' : '✓ ') + esc(r.message) +
       (r.latest && r.latest.length ? '<div class="hint" style="margin-top:6px">찾은 최신 글: ' + r.latest.map(function (p) { return esc(p.title) + (p.date ? ' (' + esc(p.date.slice(5)) + ')' : ''); }).join(' · ') + '</div>' : '');
-    $('link').value = ''; $('text').value = ''; $('watch').checked = false; $('wopt').style.display = 'none';
+    $('aLink').value = ''; $('aName').value = ''; $('aLogin').checked = false;
     var n = (r.cards || []).filter(function (c) { return c.status === '승인대기'; }).length;
-    refresh().then(function () { if (n) { a.innerHTML += '<div style="margin-top:8px"><button class="primary" onclick="tab(\'wait\')">② 승인대기에서 ' + n + '건 확인하기</button></div>'; } });
-  }).catch(function (e) { $('steps').style.display = 'none'; err(e); }).then(function () { $('goBtn').disabled = false; });
-}
+    refresh().then(function () { if (n) { a.innerHTML += '<div style="margin-top:8px"><button class="primary" onclick="tab(\'wait\')">승인대기에서 ' + n + '건 확인하기</button></div>'; } });
+  }).catch(function (e) { $('aSteps').style.display = 'none'; err(e); }).then(function () { btn.disabled = false; });
+};
 
 /* 한 문장 명령: 해석 → 확인 카드 → [확인] 시 실행 */
 function command(text) {
@@ -567,6 +586,8 @@ function editor(c, open) {
       '<label>QR코드 연결 주소 <span class="hint" style="margin:0">— 업체 채용 공고처럼 학교 게시판이 아닌 곳(기업 홈페이지 등)으로 보내려면 바꾸세요</span></label>' +
       '<div class="row"><input type="url" data-k="qr" value="' + esc(c.qr || c.url || '') + '" placeholder="https://" style="flex:1">' +
       (c.url ? '<button type="button" data-a="qrreset" style="white-space:nowrap">원문 주소로</button>' : '') + '</div>' +
+      '<label>꾸밈</label><div class="tvs"><label><input type="checkbox" data-s="big"' + (c.style && c.style.big ? ' checked' : '') + '>제목 눈에 띄게</label>' +
+        '<label><input type="checkbox" data-s="dday"' + (c.style && c.style.dday ? ' checked' : '') + '>마감 D-day 표시 (송출 끝 날짜 기준)</label></div>' +
       '<label>어느 TV에?</label><div class="tvs">' + tvBoxes + '</div>' +
       '<label>한 번에 보여줄 시간 (초' + (c.kind === '영상' ? ', 0 = 영상 끝까지' : c.kind === '슬라이드' ? ', 한 장당' : '') + ')</label><input type="number" data-k="seconds" min="0" max="600" value="' + esc(c.seconds) + '" style="max-width:120px">' +
       '<label>템플릿 (화면 디자인)</label><div class="tpl">' + TEMPLATES.map(function (t) {
@@ -581,7 +602,8 @@ function editor(c, open) {
     el.querySelectorAll('[data-k]').forEach(function (i) { f[i.dataset.k] = i.value; });
     f.seconds = +f.seconds || 0;
     f.lines = f.lines.split('\n').map(function (s) { return s.trim(); }).filter(String).slice(0, 3);
-    f.tvs = [].map.call(el.querySelectorAll('.tvs input:checked'), function (i) { return i.value; }).join(',');
+    f.tvs = [].map.call(el.querySelectorAll('.tvs input[value]:checked'), function (i) { return i.value; }).join(',');
+    f.style = {}; el.querySelectorAll('[data-s]').forEach(function (i) { if (i.checked) f.style[i.dataset.s] = true; });
     var tb = el.querySelector('.tpl button.on'); f.template = tb ? tb.dataset.t : (c.templateId || '');
     f.qr = f.qr.trim(); if (f.qr === (c.url || '')) f.qr = '';
     return f;
@@ -634,7 +656,7 @@ function saveWatch(id) {
 }
 function stopWatch(id) { if (!confirm('이 게시판 자동 확인을 멈출까요?')) return; call('apiStopWatch', CODE, id).then(function (s) { draw(s); toast('멈췄어요'); }).catch(err); }
 
-var TPLSUB = 'list', NEWTPL = '';
+var TPLSUB = 'make', NEWTPL = '';
 function tplSub(x) {
   TPLSUB = x;
   document.querySelectorAll('#tplNav button').forEach(function (b) { b.classList.toggle('on', b.dataset.sub === x); });
