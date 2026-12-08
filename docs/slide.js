@@ -137,7 +137,12 @@
   /* AI가 정한 자리(%)에 글자 칸·포스터를 놓는다. 글자 칸이 좁으면 통째로 줄여서 넣는다(기본 칸 840×960 기준). */
   function place(sl, th, hasImg) {
     function px(a) { return { x: 19.2 * a.x, y: 10.8 * a.y, w: 19.2 * a.w, h: 10.8 * a.h }; }
-    var a = px(th.area), panel = sl.querySelector('.sl-panel'), poster = sl.querySelector('.sl-poster');
+    var ar = th.area, pa = th.posterArea;
+    if (!hasImg && pa) {                          // 포스터가 없으면 포스터 자리까지 글자 칸으로 넓힌다
+      var x1 = Math.min(ar.x, pa.x), y1 = Math.min(ar.y, pa.y);
+      ar = { x: x1, y: y1, w: Math.max(ar.x + ar.w, pa.x + pa.w) - x1, h: Math.max(ar.y + ar.h, pa.y + pa.h) - y1 };
+    }
+    var a = px(ar), panel = sl.querySelector('.sl-panel'), poster = sl.querySelector('.sl-poster');
     var k = Math.max(.55, Math.min(1.25, a.w / 840, a.h / 960));
     if (!hasImg) k = Math.max(.55, Math.min(1.25, a.w / 1100, a.h / 960));
     panel.style.cssText = 'left:' + a.x + 'px;top:' + a.y + 'px;right:auto;bottom:auto;width:' + (a.w / k) + 'px;height:' + (a.h / k) +
