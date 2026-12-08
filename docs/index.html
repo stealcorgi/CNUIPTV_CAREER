@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TV 홍보 도우미 · 플레이어</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: none; }
+  .layer { position: absolute; inset: 0; opacity: 0; transition: opacity .8s ease; }
+  .layer.on { opacity: 1; }
+  #wait { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column;
+          color: #9ab; font: 30px/1.6 "Malgun Gothic", sans-serif; text-align: center; }
+  #wait b { color: #fff; font-size: 40px; }
+  #dbg { position: fixed; left: 10px; bottom: 10px; z-index: 9; display: none; white-space: pre;
+         font: 15px/1.45 "Malgun Gothic", sans-serif; color: #fff; background: rgba(0,0,0,.75);
+         padding: 8px 12px; border-radius: 6px; }
+</style>
+<script src="config.js"></script>
+<script src="qr.js"></script>
+<script src="slide.js"></script>
+</head>
+<body>
+<div id="stage"></div>
+<div id="wait"><b>TV 홍보 도우미</b><span id="waitMsg">잠시 후 화면이 표시됩니다</span></div>
+<div id="dbg"></div>
+<script>
+/*
+ * TV 플레이어 (미니PC Chrome 키오스크용)
+ *   주소: …/?tv=TV코드              TV마다 코드만 다르게 (관리 콘솔의 TV 탭에 등록된 코드)
+ *   점검: …/?tv=TV코드&debug=1      왼쪽 아래에 재생 상태 표시
+ *   시험: …/?tv=DEMO&sample=1       서버 없이 sample.json 으로 재생
+ * 재생목록은 관리 콘솔(Apps Script 웹앱)에서 '승인'된 것만 내려온다.
+ * 재생목록을 받을 때마다 서버는 이 TV가 켜져 있다고 기록한다(생존신호).
+ */
+(function () {
+  'use strict';
+  var CFG = window.PLAYER_CONFIG || {};
+  var qs = new URLSearchParams(location.search);
+  var TV = (qs.get('tv') || localStorage.getItem('tv-code') || '').trim();
+  var DEBUG = qs.has('debug');
+  var SAMPLE = qs.has('sample') || !CFG.API_URL;
+  var CACHE_KEY = 'tv-playlist-' + TV;
+  var VERSION = '2026.12.08';
+  if (qs.get('tv')) try { localStorage.setItem('tv-code', TV); } catch (e) {}
+
+  var stage = document.getElementById('stage');
+  var items = [], tvName = '', loadedAt = 0, status = '시작 전';
+  var pos = -1, cur = null, timer = null, bootDay = new Date().toDateString();
+
+  function waitMsg(t) { document.getElementById('waitMsg').textContent = t; }
+
+  if (!TV) { waitMsg('주소 끝에 ?tv=TV코드 를 붙여 주세요'); return; }
+
+  /* ---------- 재생목록 받기 ---------- */
+  function fetchJson(url, ms) {
+    return Promise.race([
+      fetch(url, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }),
+      new Promise(function (_, rej) { setTimeout(function () { rej(new Error('시간 초과')); }, ms || 20000); })
+    ]);
+  }
+
+  function refresh() {
+    var url = SAMPLE ? 'sample.json?t=' + Date.now()
+      : CFG.API_URL + '?action=playlist&tv=' + encodeURIComponent(TV) + '&v=' + VERSION + '&t=' + Date.now();
+    return fetchJson(url).then(function (d) {
+      if (d.error) throw new Error(d.error);
+      items = d.items || []; tvName = (d.tv && d.tv.name) || TV; loadedAt = Date.now();
+      status = SAMPLE ? '샘플' : '정상';
+      try { localStorage.setItem(CACHE_KEY, JSON.stringify({ items: items, tvName: tvName, at: loadedAt })); } catch (e) {}
+      return true;
+    }).catch(function (e) {
+      if (!loadedAt) {
+        try {
+          var c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+          if (c) { items = c.items || []; tvName = c.tvName; loadedAt = c.at; }
+        } catch (x) {}
+      }
+      status = '오류: ' + e.message + (items.length ? ' → 마지막 목록으로 재생' : '');
+      return false;
+    });
+  }
+
+  /* ---------- 재생 ---------- */
+  function live(now) {
+    var d = now.toISOString().slice(0, 10);
+    return items.filter(function (it) { return (!it.start || it.start <= d) && (!it.end || it.end >= d); });
+  }
+
+  function next() {
+    if (new Date().toDateString() !== bootDay) { location.reload(); return; }    // 하루 한 번 새로 고침
+    clearTimeout(timer);
+    var list = live(new Date());
+    if (!list.length) {
+      if (cur) { cur.layer.remove(); cur = null; }
+      document.getElementById('wait').style.display = 'flex';
+      waitMsg(loadedAt ? '지금 송출할 홍보물이 없습니다' : '재생목록을 받는 중입니다 (' + status + ')');
+      timer = setTimeout(next, 30000);
+      return;
+    }
+    var tries = 0;
+    (function attempt() {
+      if (tries++ >= list.length) { timer = setTimeout(next, 30000); return; }
+      pos = (pos + 1) % list.length;
+      var it = list[pos], layer = document.createElement('div');
+      layer.className = 'layer';
+      stage.appendChild(layer);
+      layer.style.width = innerWidth + 'px'; layer.style.height = innerHeight + 'px';
+      Slide.render(it, layer).then(function (ok) {
+        if (!ok && it.image) { layer.remove(); return attempt(); }   // 포스터가 안 뜨면 건너뜀
+        show(it, layer);
+      });
+    })();
+  }
+
+  function show(it, layer) {
+    var old = cur;
+    void layer.offsetWidth;
+    layer.classList.add('on');
+    document.getElementById('wait').style.display = 'none';
+    if (old) setTimeout(function () { old.layer.remove(); }, 1000);
+    var secs = Math.max(5, +it.seconds || CFG.DEFAULT_SECONDS || 15);
+    cur = { item: it, layer: layer, ends: Date.now() + secs * 1000 };
+    timer = setTimeout(next, secs * 1000);
+  }
+
+  /* ---------- 점검 표시 ---------- */
+  function debug() {
+    var el = document.getElementById('dbg');
+    el.style.display = 'block';
+    setInterval(function () {
+      var list = live(new Date()), lines = [];
+      lines.push('TV ' + TV + (tvName && tvName !== TV ? ' (' + tvName + ')' : '') + ' · ' + status + ' · v' + VERSION);
+      lines.push('목록 갱신 ' + (loadedAt ? Math.round((Date.now() - loadedAt) / 60000) + '분 전' : '없음') + ' · 송출 ' + list.length + '건');
+      if (cur) lines.push('▶ ' + cur.item.title + '  남은 ' + Math.max(0, Math.round((cur.ends - Date.now()) / 1000)) + '초');
+      el.textContent = lines.join('\n');
+    }, 1000);
+  }
+
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  }
+  if (DEBUG) debug();
+  refresh().then(function () {
+    next();
+    setInterval(refresh, (CFG.REFRESH_MINUTES || 2) * 60000);
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,388 @@
+/**
+ * [대회] TV 홍보 도우미 — 관리 콘솔 + TV 재생목록 API (Apps Script 웹앱)
+ *
+ * 처음 한 번:
+ *   1) 스크립트 속성(프로젝트 설정 → 스크립트 속성)에 GEMINI_API_KEY 입력 (사용자가 직접)
+ *   2) setup() 실행 → 시트·폴더·트리거·접속코드가 만들어진다 (실행 로그에 접속코드 표시)
+ *   3) 배포 → 새 배포 → 웹 앱 (실행: 나, 액세스: 모든 사용자) → 나온 /exec 주소를 TV 플레이어 config.js 의 API_URL 에
+ *
+ * 화면/데이터 흐름:
+ *   수집(포털 수집기 POST · 메일 · 콘솔 올리기) → Agent.gs analyze_ → 승인대기 → 사람이 승인 → 송출중 → 기간 끝나면 종료
+ *   TV 플레이어 → GET ?action=playlist&tv=코드 (받을 때마다 TV 생존신호 기록)
+ */
+
+var APP = {
+  NAME: 'TV 홍보 도우미',
+  PREFIX: '[대회] ',
+  TABS: {
+    content: ['ID', '상태', '출처', '부서', '원문주소', '원문키', '분류', '제목', '핵심1', '핵심2', '핵심3',
+              '기간표시', '대상', '장소', '신청', '송출시작', '송출종료', 'TV', '이미지', '표시초',
+              '적합', '판단이유', '확인필요', '근거', '등록시각', '승인시각', '처리자', '수정횟수', '프롬프트버전', '토큰수'],
+    tv:      ['코드', '이름', '위치', '부서', '마지막신호', '상태', '알림보냄', '플레이어버전'],
+    dept:    ['부서', '담당메일', '접속코드', '자동승인', '기본TV'],
+    log:     ['시각', '단계', '콘텐츠ID', '내용', '소요ms', '토큰수', '결과'],
+    eval:    ['평가ID', '원문주소', '정답_적합', '정답_제목', '정답_종료일', '버전', 'AI_적합', 'AI_제목', 'AI_종료일', '적합일치', '종료일일치', '실행회차', '시각']
+  },
+  TAB_NAMES: { content: '콘텐츠', tv: 'TV', dept: '부서', log: '로그', eval: '평가' },
+  STATUS: { WAIT: '승인대기', LIVE: '송출중', REJECT: '반려', END: '종료', SKIP: 'AI제외', STOP: '중지' },
+  OFFLINE_MIN: 15
+};
+
+/* ================= 설정 ================= */
+
+function props_() { return PropertiesService.getScriptProperties(); }
+function prop_(k, def) { var v = props_().getProperty(k); return v == null || v === '' ? def : v; }
+
+function setup() {
+  var p = props_();
+  // FOLDER_ID(스크립트 속성): 포스터를 둘 Drive 폴더. 관리 시트는 접속코드가 들어 있어 공유 폴더가 아닌 내 드라이브 첫 화면에 비공개로 둔다.
+  var folder = p.getProperty('FOLDER_ID') ? DriveApp.getFolderById(p.getProperty('FOLDER_ID')) : DriveApp.getRootFolder();
+  var ss;
+  if (p.getProperty('SHEET_ID')) ss = SpreadsheetApp.openById(p.getProperty('SHEET_ID'));
+  else {
+    ss = SpreadsheetApp.create(APP.PREFIX + 'IPTV 송출관리');
+    p.setProperty('SHEET_ID', ss.getId());
+  }
+  Object.keys(APP.TABS).forEach(function (k) {
+    var name = APP.TAB_NAMES[k], sh = ss.getSheetByName(name) || ss.insertSheet(name);
+    var head = APP.TABS[k];
+    sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#e8eef7');
+    sh.setFrozenRows(1);
+  });
+  var first = ss.getSheetByName('시트1') || ss.getSheetByName('Sheet1');
+  if (first && ss.getSheets().length > 1) ss.deleteSheet(first);
+
+  if (!p.getProperty('POSTER_FOLDER_ID')) {
+    var pf = folder.createFolder(APP.PREFIX + '포스터');
+    pf.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    p.setProperty('POSTER_FOLDER_ID', pf.getId());
+  }
+  ['ADMIN_CODE', 'COLLECT_TOKEN'].forEach(function (k) {
+    if (!p.getProperty(k)) p.setProperty(k, k === 'ADMIN_CODE' ? randomCode_(8) : Utilities.getUuid());
+  });
+  if (!p.getProperty('GEMINI_MODEL')) p.setProperty('GEMINI_MODEL', 'gemini-2.5-flash');
+
+  seed_(ss);
+  installTriggers_();
+  Logger.log('시트: ' + ss.getUrl());
+  Logger.log('관리자 접속코드: ' + p.getProperty('ADMIN_CODE'));
+  Logger.log('수집기 토큰(collector/config.json 에 넣기): ' + p.getProperty('COLLECT_TOKEN'));
+  Logger.log('Gemini 키: ' + (p.getProperty('GEMINI_API_KEY') ? '입력됨' : '아직 없음 → 스크립트 속성에 GEMINI_API_KEY 입력'));
+}
+
+/* 시연용 기본 데이터: 부서 2개(진로취업, 시연용), TV 2대(TV1, DEMO) */
+function seed_(ss) {
+  var dept = ss.getSheetByName(APP.TAB_NAMES.dept);
+  if (dept.getLastRow() < 2) {
+    var me = Session.getEffectiveUser().getEmail();
+    dept.getRange(2, 1, 2, 5).setValues([
+      ['진로취업', me, randomCode_(6), 'N', 'TV1'],
+      ['시연용', me, randomCode_(6), 'N', 'DEMO']
+    ]);
+  }
+  var tv = ss.getSheetByName(APP.TAB_NAMES.tv);
+  if (tv.getLastRow() < 2) {
+    tv.getRange(2, 1, 2, 4).setValues([
+      ['TV1', '진로취업 1층 TV', '시험용 미니PC', '진로취업'],
+      ['DEMO', '시연용 TV', '심사위원 확인용 화면', '시연용']
+    ]);
+  }
+}
+
+function installTriggers_() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('dailyCleanup').timeBased().everyDays(1).atHour(0).nearMinute(10).create();
+  ScriptApp.newTrigger('checkMail').timeBased().everyMinutes(10).create();
+  ScriptApp.newTrigger('checkTvs').timeBased().everyMinutes(30).create();
+}
+
+function randomCode_(n) {
+  var s = '', abc = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+  for (var i = 0; i < n; i++) s += abc.charAt(Math.floor(Math.random() * abc.length));
+  return s;
+}
+
+/* ================= 시트 읽기·쓰기 ================= */
+
+function ss_() { return SpreadsheetApp.openById(prop_('SHEET_ID')); }
+function sheet_(k) { return ss_().getSheetByName(APP.TAB_NAMES[k]); }
+
+function readAll_(k) {
+  var sh = sheet_(k), last = sh.getLastRow();
+  if (last < 2) return [];
+  var head = APP.TABS[k], vals = sh.getRange(2, 1, last - 1, head.length).getValues();
+  return vals.map(function (r, i) {
+    var o = { _row: i + 2 };
+    head.forEach(function (h, j) { o[h] = r[j] instanceof Date ? fmtDate_(r[j], h) : r[j]; });
+    return o;
+  });
+}
+
+function fmtDate_(d, h) {
+  return /시각|신호/.test(h) ? Utilities.formatDate(d, 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss')
+                             : Utilities.formatDate(d, 'Asia/Seoul', 'yyyy-MM-dd');
+}
+
+function append_(k, obj) {
+  var head = APP.TABS[k], sh = sheet_(k);
+  sh.appendRow(head.map(function (h) { return obj[h] == null ? '' : obj[h]; }));
+  return sh.getLastRow();
+}
+
+function update_(k, row, obj) {
+  var head = APP.TABS[k], sh = sheet_(k);
+  Object.keys(obj).forEach(function (h) {
+    var c = head.indexOf(h);
+    if (c >= 0) sh.getRange(row, c + 1).setValue(obj[h]);
+  });
+}
+
+function findContent_(id) {
+  var all = readAll_('content');
+  for (var i = 0; i < all.length; i++) if (all[i].ID === id) return all[i];
+  return null;
+}
+
+function log_(step, id, msg, ms, tokens, result) {
+  try {
+    append_('log', { '시각': now_(), '단계': step, '콘텐츠ID': id || '', '내용': String(msg || '').slice(0, 500),
+                     '소요ms': ms || '', '토큰수': tokens || '', '결과': result || '' });
+  } catch (e) { Logger.log('log 실패: ' + e); }
+}
+
+function now_() { return Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'); }
+function today_() { return Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd'); }
+function addDays_(ymd, n) {
+  var d = new Date(ymd + 'T00:00:00+09:00'); d.setDate(d.getDate() + n);
+  return Utilities.formatDate(d, 'Asia/Seoul', 'yyyy-MM-dd');
+}
+
+/* ================= 웹 요청 ================= */
+
+function doGet(e) {
+  var a = (e && e.parameter && e.parameter.action) || '';
+  if (a === 'playlist') return json_(playlist_(e.parameter.tv, e.parameter.v));
+  if (a === 'approve') return approvePage_(e.parameter.id);
+  var t = HtmlService.createTemplateFromFile('Console');
+  t.playerBase = prop_('PLAYER_BASE', 'https://stealcorgi.github.io/CNUIPTV_CAREER/');
+  return t.evaluate().setTitle(APP.NAME)
+    .addMetaTag('viewport', 'width=device-width,initial-scale=1')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+/* 사무실 PC 포털 수집기가 새 글을 보낸다: { token, items:[{source, board, url, title, body, posted, dept, images:[{mime,data(base64)}]}] } */
+function doPost(e) {
+  try {
+    var body = JSON.parse(e.postData.contents);
+    if (body.token !== prop_('COLLECT_TOKEN')) return json_({ error: '토큰 불일치' });
+    if (body.action === 'status') { log_('수집기', '', body.message, '', '', body.ok ? '정상' : '알림');
+      if (!body.ok) notifyAdmin_('포털 수집 알림', body.message); return json_({ ok: true }); }
+    var res = ingestBatch_(body.items || []);
+    return json_(res);
+  } catch (err) {
+    log_('수집기', '', '오류: ' + err, '', '', '실패');
+    return json_({ error: String(err) });
+  }
+}
+
+function json_(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/* ================= TV 재생목록 ================= */
+
+function playlist_(code, ver) {
+  code = String(code || '').trim().toUpperCase();
+  if (!code) return { error: 'tv 코드가 없습니다' };
+  var tvs = readAll_('tv'), tv = null;
+  tvs.forEach(function (t) { if (String(t['코드']).toUpperCase() === code) tv = t; });
+  if (!tv) return { error: '등록되지 않은 TV 코드: ' + code };
+
+  // 생존신호: 같은 TV는 1분에 한 번만 기록
+  var cache = CacheService.getScriptCache(), ck = 'seen_' + code;
+  if (!cache.get(ck)) {
+    cache.put(ck, '1', 60);
+    var lock = LockService.getScriptLock();
+    if (lock.tryLock(5000)) {
+      try { update_('tv', tv._row, { '마지막신호': now_(), '상태': '켜짐', '알림보냄': '', '플레이어버전': ver || '' }); }
+      finally { lock.releaseLock(); }
+    }
+  }
+
+  var d = today_(), items = [];
+  readAll_('content').forEach(function (c) {
+    if (c['상태'] !== APP.STATUS.LIVE) return;
+    if (!tvMatch_(c['TV'], code)) return;
+    if (c['송출종료'] && c['송출종료'] < d) return;
+    items.push(toSlide_(c));
+  });
+  return { tv: { code: code, name: tv['이름'] }, items: items, updated: now_() };
+}
+
+function tvMatch_(list, code) {
+  var s = String(list || '').trim();
+  if (!s || s === '전체') return code !== 'DEMO';      // 시연용 TV에는 시연용 콘텐츠만
+  return s.split(/[,\s]+/).some(function (x) { return x.toUpperCase() === code; });
+}
+
+function toSlide_(c) {
+  return {
+    id: c.ID, badge: c['분류'], dept: c['부서'], title: c['제목'],
+    lines: [c['핵심1'], c['핵심2'], c['핵심3']].filter(String),
+    period: c['기간표시'], target: c['대상'], place: c['장소'], apply: c['신청'],
+    url: c['원문주소'], image: c['이미지'], start: c['송출시작'], end: c['송출종료'],
+    seconds: +c['표시초'] || 15
+  };
+}
+
+/* ================= 정기 작업 ================= */
+
+/* 매일 0시: 기간 끝난 송출을 내린다 */
+function dailyCleanup() {
+  var d = today_(), n = 0;
+  readAll_('content').forEach(function (c) {
+    if (c['상태'] === APP.STATUS.LIVE && c['송출종료'] && c['송출종료'] < d) {
+      update_('content', c._row, { '상태': APP.STATUS.END }); n++;
+    }
+  });
+  log_('만료정리', '', '기간이 끝난 ' + n + '건을 내렸습니다', '', '', '정상');
+}
+
+/* 30분마다: 근무시간(평일 8–19시)에 신호가 끊긴 TV를 알린다 */
+function checkTvs() {
+  var now = new Date(), h = +Utilities.formatDate(now, 'Asia/Seoul', 'H'), dow = +Utilities.formatDate(now, 'Asia/Seoul', 'u');
+  if (dow > 5 || h < 8 || h >= 19) return;
+  var off = [];
+  readAll_('tv').forEach(function (t) {
+    if (t['코드'] === 'DEMO' || !t['마지막신호']) return;
+    var last = new Date(String(t['마지막신호']).replace(' ', 'T') + '+09:00');
+    if ((now - last) / 60000 > APP.OFFLINE_MIN) {
+      if (t['상태'] !== '꺼짐') update_('tv', t._row, { '상태': '꺼짐' });
+      if (!t['알림보냄']) { off.push(t['이름'] + ' (' + t['코드'] + ', 마지막 신호 ' + t['마지막신호'] + ')'); update_('tv', t._row, { '알림보냄': now_() }); }
+    }
+  });
+  if (off.length) {
+    notifyAdmin_('TV 화면 꺼짐 ' + off.length + '대', '아래 TV에서 신호가 ' + APP.OFFLINE_MIN + '분 넘게 없습니다.\n\n- ' + off.join('\n- ') +
+                 '\n\n미니PC 전원·인터넷을 확인해 주세요.');
+    log_('TV점검', '', '꺼짐: ' + off.join(', '), '', '', '알림');
+  }
+}
+
+function notifyAdmin_(subject, text) {
+  MailApp.sendEmail(Session.getEffectiveUser().getEmail(), '[' + APP.NAME + '] ' + subject, text);
+}
+
+/* ================= 콘솔 (google.script.run) ================= */
+
+/* 접속코드 → { role:'admin'|'dept', dept, name } */
+function auth_(code) {
+  code = String(code || '').trim().toUpperCase();
+  if (!code) throw new Error('접속코드를 입력해 주세요');
+  if (code === String(prop_('ADMIN_CODE', '')).toUpperCase()) return { role: 'admin', dept: '', name: '관리자' };
+  var hit = null;
+  readAll_('dept').forEach(function (d) { if (String(d['접속코드']).toUpperCase() === code) hit = d; });
+  if (!hit) throw new Error('접속코드가 맞지 않습니다');
+  return { role: 'dept', dept: hit['부서'], name: hit['부서'], defaultTv: hit['기본TV'] };
+}
+
+function apiLogin(code) {
+  var u = auth_(code);
+  return { user: u, tvs: tvsFor_(u), playerBase: prop_('PLAYER_BASE', 'https://stealcorgi.github.io/CNUIPTV_CAREER/') };
+}
+
+function tvsFor_(u) {
+  return readAll_('tv').filter(function (t) {
+    return u.role === 'admin' || (u.dept === '시연용' ? t['코드'] === 'DEMO' : t['코드'] !== 'DEMO');
+  }).map(function (t) {
+    return { code: t['코드'], name: t['이름'], place: t['위치'], dept: t['부서'], lastSeen: t['마지막신호'], state: t['상태'] || '신호 없음' };
+  });
+}
+
+function visible_(u, c) { return u.role === 'admin' || c['부서'] === u.dept; }
+
+function apiState(code) {
+  var u = auth_(code), out = { wait: [], live: [], skipped: [], tvs: tvsFor_(u), user: u };
+  readAll_('content').forEach(function (c) {
+    if (!visible_(u, c)) return;
+    var item = toCard_(c);
+    if (c['상태'] === APP.STATUS.WAIT) out.wait.push(item);
+    else if (c['상태'] === APP.STATUS.LIVE) out.live.push(item);
+    else if (c['상태'] === APP.STATUS.SKIP && c['등록시각'] >= addDays_(today_(), -7)) out.skipped.push(item);
+  });
+  out.wait.reverse(); out.skipped.reverse();
+  return out;
+}
+
+function toCard_(c) {
+  var s = toSlide_(c);
+  s.status = c['상태']; s.source = c['출처']; s.tvs = c['TV']; s.reason = c['판단이유'];
+  s.check = c['확인필요']; s.evidence = c['근거']; s.created = c['등록시각'];
+  return s;
+}
+
+function apiLog(code) {
+  var u = auth_(code);
+  if (u.role !== 'admin') throw new Error('관리자만 볼 수 있습니다');
+  var rows = readAll_('log');
+  return rows.slice(-80).reverse();
+}
+
+/* 승인(수정 포함): fields 가 있으면 고친 내용으로 저장 */
+function apiApprove(code, id, fields) {
+  var u = auth_(code), c = findContent_(id);
+  if (!c || !visible_(u, c)) throw new Error('콘텐츠를 찾을 수 없습니다');
+  var upd = fieldsToRow_(fields || {});
+  var edited = Object.keys(upd).filter(function (k) { return String(upd[k]) !== String(c[k]); }).length;
+  upd['상태'] = APP.STATUS.LIVE;
+  upd['승인시각'] = now_();
+  upd['처리자'] = u.name;
+  upd['수정횟수'] = (+c['수정횟수'] || 0) + (edited ? 1 : 0);
+  if (!upd['송출시작'] && !c['송출시작']) upd['송출시작'] = today_();
+  if (!(upd['TV'] || c['TV'])) upd['TV'] = u.defaultTv || '전체';
+  update_('content', c._row, upd);
+  log_('승인', id, u.name + ' 승인' + (edited ? ' (사람이 ' + edited + '개 항목 수정)' : ' (수정 없음)'), '', '', '송출');
+  return apiState(code);
+}
+
+function apiReject(code, id, why) {
+  var u = auth_(code), c = findContent_(id);
+  if (!c || !visible_(u, c)) throw new Error('콘텐츠를 찾을 수 없습니다');
+  update_('content', c._row, { '상태': APP.STATUS.REJECT, '처리자': u.name, '승인시각': now_() });
+  log_('반려', id, u.name + ' 반려: ' + (why || ''), '', '', '반려');
+  return apiState(code);
+}
+
+function apiStop(code, id) {
+  var u = auth_(code), c = findContent_(id);
+  if (!c || !visible_(u, c)) throw new Error('콘텐츠를 찾을 수 없습니다');
+  update_('content', c._row, { '상태': APP.STATUS.STOP, '처리자': u.name });
+  log_('중지', id, u.name + ' 송출 중지', '', '', '중지');
+  return apiState(code);
+}
+
+/* AI가 거른 글을 사람이 되살림 → 승인대기로 */
+function apiRestore(code, id) {
+  var u = auth_(code), c = findContent_(id);
+  if (!c || !visible_(u, c)) throw new Error('콘텐츠를 찾을 수 없습니다');
+  update_('content', c._row, { '상태': APP.STATUS.WAIT });
+  log_('되살림', id, u.name + '이(가) AI 제외 판단을 뒤집음', '', '', '승인대기');
+  return apiState(code);
+}
+
+function fieldsToRow_(f) {
+  var map = { title: '제목', period: '기간표시', target: '대상', place: '장소', apply: '신청',
+              start: '송출시작', end: '송출종료', tvs: 'TV', seconds: '표시초', badge: '분류' };
+  var o = {};
+  Object.keys(map).forEach(function (k) { if (f[k] != null) o[map[k]] = f[k]; });
+  if (f.lines) { o['핵심1'] = f.lines[0] || ''; o['핵심2'] = f.lines[1] || ''; o['핵심3'] = f.lines[2] || ''; }
+  return o;
+}
+
+/* 승인 메일의 링크 → 확인 버튼이 있는 페이지 (메일 보안검사가 링크를 미리 열어도 자동 승인되지 않게) */
+function approvePage_(id) {
+  var t = HtmlService.createTemplateFromFile('Console');
+  t.playerBase = prop_('PLAYER_BASE', 'https://stealcorgi.github.io/CNUIPTV_CAREER/');
+  return t.evaluate().setTitle(APP.NAME + ' · 승인').addMetaTag('viewport', 'width=device-width,initial-scale=1');
+}
+
+function include_(name) { return HtmlService.createHtmlOutputFromFile(name).getContent(); }

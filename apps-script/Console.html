@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<script src="<?= playerBase ?>qr.js"></script>
+<script src="<?= playerBase ?>slide.js"></script>
+<style>
+  :root { --blue:#1d4ed8; --bg:#f4f6fb; --ink:#14213d; --muted:#64748b; --line:#dfe5ef; --red:#c0392b; --green:#15803d; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:#0b1f3a; color:#fff; padding:14px 20px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  header h1 { font-size:20px; margin:0; }
+  header .who { margin-left:auto; font-size:14px; opacity:.85; }
+  header button { background:transparent; color:#fff; border:1px solid rgba(255,255,255,.4); }
+  main { max-width:1080px; margin:0 auto; padding:18px 16px 60px; }
+  nav { display:flex; gap:8px; margin:0 0 16px; flex-wrap:wrap; }
+  nav button { flex:1; min-width:150px; padding:16px 10px; font-size:18px; font-weight:700; background:#fff; border:2px solid var(--line); border-radius:14px; color:var(--ink); }
+  nav button.on { border-color:var(--blue); color:var(--blue); background:#eef3ff; }
+  nav .n { display:inline-block; min-width:24px; padding:0 7px; border-radius:12px; background:var(--red); color:#fff; font-size:14px; margin-left:4px; }
+  button { font:inherit; cursor:pointer; border-radius:10px; border:1px solid var(--line); padding:9px 16px; background:#fff; }
+  button.primary { background:var(--blue); border-color:var(--blue); color:#fff; font-weight:700; }
+  button.danger { color:var(--red); border-color:#f3c1bb; }
+  button:disabled { opacity:.5; cursor:default; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:16px; padding:18px; margin:0 0 14px; }
+  .hint { color:var(--muted); font-size:14px; margin:4px 0 0; }
+  .drop { border:3px dashed #b9c6dd; border-radius:16px; padding:34px 16px; text-align:center; background:#fafcff; cursor:pointer; }
+  .drop.over { border-color:var(--blue); background:#eef3ff; }
+  .drop b { font-size:20px; display:block; margin-bottom:6px; }
+  input[type=text], input[type=date], textarea, input[type=number] { font:inherit; width:100%; padding:11px 12px; border:1px solid var(--line); border-radius:10px; background:#fff; }
+  textarea { min-height:64px; resize:vertical; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .row > * { flex:1; }
+  .steps { list-style:none; padding:0; margin:12px 0 0; }
+  .steps li { padding:6px 0 6px 28px; position:relative; color:var(--muted); }
+  .steps li:before { content:"○"; position:absolute; left:4px; }
+  .steps li.done { color:var(--ink); } .steps li.done:before { content:"✓"; color:var(--green); font-weight:700; }
+  .steps li.now:before { content:"●"; color:var(--blue); }
+  .preview { width:100%; aspect-ratio:16/9; border-radius:12px; overflow:hidden; position:relative; background:#000; }
+  .grid { display:grid; grid-template-columns: minmax(0,1.25fr) minmax(0,1fr); gap:16px; }
+  @media (max-width:760px) { .grid { grid-template-columns:1fr; } nav button { min-width:30%; font-size:16px; } }
+  .f label { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
+  .warn { background:#fff4f2; border:1px solid #f6cfc9; color:var(--red); border-radius:10px; padding:8px 12px; font-size:14px; margin:8px 0; }
+  .why { background:#f6f8fc; border-radius:10px; padding:10px 12px; font-size:14px; white-space:pre-wrap; margin-top:8px; color:#334155; }
+  .tvs label { display:inline-flex; align-items:center; gap:6px; margin:4px 12px 4px 0; font-size:15px; }
+  .mini { display:flex; gap:14px; align-items:flex-start; }
+  .mini .preview { width:240px; flex:none; }
+  .mini .body { flex:1; min-width:0; }
+  .mini h3 { margin:0 0 4px; font-size:17px; }
+  .meta { color:var(--muted); font-size:14px; }
+  .chip { display:inline-block; padding:3px 10px; border-radius:20px; font-size:13px; background:#eef2f7; margin-right:4px; }
+  .chip.on { background:#dcfce7; color:var(--green); } .chip.off { background:#fde2e1; color:var(--red); }
+  .empty { text-align:center; color:var(--muted); padding:30px; }
+  .role { font-size:14px; line-height:1.6; }
+  .role b { color:var(--blue); }
+  .say { display:flex; gap:8px; } .say input { flex:1; }
+  .answer { margin-top:10px; padding:12px 14px; border-radius:12px; background:#eef3ff; white-space:pre-wrap; }
+  table { width:100%; border-collapse:collapse; font-size:13px; } td, th { border-bottom:1px solid var(--line); padding:6px; text-align:left; vertical-align:top; }
+  #login { max-width:380px; margin:10vh auto; }
+  #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#0b1f3a; color:#fff; padding:12px 20px; border-radius:12px; display:none; z-index:9; }
+</style>
+</head>
+<body>
+<header><h1>📺 TV 홍보 도우미</h1><span class="who" id="who"></span><button id="roleBtn" style="display:none">이 도우미가 하는 일</button></header>
+
+<div id="login" class="card">
+  <h2 style="margin-top:0">접속코드를 입력해 주세요</h2>
+  <input type="text" id="code" placeholder="예: AB12CD" autocomplete="off">
+  <p class="hint">부서마다 받은 접속코드로 들어옵니다. 심사위원은 안내받은 시연용 코드를 쓰세요.</p>
+  <button class="primary" id="loginBtn" style="width:100%;margin-top:10px">들어가기</button>
+  <div id="loginErr" class="warn" style="display:none"></div>
+</div>
+
+<main id="app" style="display:none">
+  <div class="card role" id="roleCard" style="display:none">
+    <b>이 도우미가 하는 일</b> — 포털 게시판·메일·올린 파일에서 홍보물을 찾아 TV 슬라이드 초안을 만들고, 송출 기간과 TV를 제안하고, 기간이 끝나면 내리고, TV가 꺼지면 알려 줍니다.<br>
+    <b>하지 않는 일</b> — 사람 승인 없이 송출하지 않습니다. 원문에 없는 내용을 지어내지 않습니다(모르면 "확인 필요"로 표시). 개인정보가 담긴 글은 거릅니다. 학교 로그인은 사람이 합니다.<br>
+    <b>사람이 하는 일</b> — 초안을 보고 [승인] 한 번. 필요하면 글자만 고칩니다.
+  </div>
+
+  <nav>
+    <button data-tab="up" class="on">① 올리기</button>
+    <button data-tab="wait">② 승인대기 <span class="n" id="nWait" style="display:none"></span></button>
+    <button data-tab="live">③ 지금 송출중</button>
+  </nav>
+
+  <!-- ① 올리기 -->
+  <section id="tab-up">
+    <div class="card">
+      <div class="drop" id="drop"><b>포스터 사진이나 PDF를 여기에 끌어다 놓으세요</b>또는 눌러서 파일 고르기 (휴대폰이면 사진 찍기)
+        <input type="file" id="file" accept="image/*,application/pdf" style="display:none"></div>
+      <div id="fileName" class="hint"></div>
+      <div class="row" style="margin-top:12px"><input type="text" id="link" placeholder="또는 홍보 글 주소(링크)를 붙여 넣기"></div>
+      <div style="margin-top:12px"><textarea id="text" placeholder="또는 한 문장으로 말하기 — 예: 「겨울 취업캠프 모집 공고 TV1에 다음 주 금요일까지 띄워 줘」, 「취업캠프 송출 내려 줘」"></textarea></div>
+      <button class="primary" id="goBtn" style="width:100%;margin-top:12px;padding:14px;font-size:18px">AI에게 맡기기</button>
+      <p class="hint">파일·링크가 있으면 슬라이드 초안을 만들고, 문장만 있으면 명령으로 알아듣습니다. 실제 송출은 항상 [확인]을 눌러야 시작됩니다.</p>
+      <ul class="steps" id="steps" style="display:none"></ul>
+      <div class="answer" id="answer" style="display:none"></div>
+    </div>
+    <div id="draft"></div>
+  </section>
+
+  <!-- ② 승인대기 -->
+  <section id="tab-wait" style="display:none">
+    <div id="waitList"></div>
+    <details class="card"><summary><b>AI가 TV에 맞지 않다고 거른 글</b> <span class="hint">(최근 7일, 잘못 걸렀으면 되살릴 수 있어요)</span></summary><div id="skipList"></div></details>
+  </section>
+
+  <!-- ③ 지금 송출중 -->
+  <section id="tab-live" style="display:none">
+    <div class="card"><b>TV 상태</b><div id="tvList" style="margin-top:8px"></div>
+      <p class="hint">초록 = 켜져 있음(최근 15분 안에 신호), 빨강 = 꺼짐. 꺼지면 관리자에게 메일이 갑니다.</p></div>
+    <div id="liveList"></div>
+    <details class="card" id="logBox" style="display:none"><summary><b>에이전트 활동 기록</b> (관리자)</summary><div id="logList"></div></details>
+  </section>
+</main>
+<div id="toast"></div>
+
+<script>
+var CODE = '', USER = null, TVS = [], STATE = null, FILE = null, PENDING = null, BASE = '<?= playerBase ?>';
+var $ = function (id) { return document.getElementById(id); };
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function toast(t) { var el = $('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(el._t); el._t = setTimeout(function () { el.style.display = 'none'; }, 3500); }
+function call(fn) {
+  var args = [].slice.call(arguments, 1);
+  return new Promise(function (ok, no) {
+    var r = google.script.run.withSuccessHandler(ok).withFailureHandler(function (e) { no(e); });
+    r[fn].apply(r, args);
+  });
+}
+function err(e) { toast('⚠ ' + (e && e.message || e)); }
+
+/* ---------- 로그인 ---------- */
+function login(code) {
+  $('loginBtn').disabled = true;
+  call('apiLogin', code).then(function (r) {
+    CODE = code; USER = r.user; TVS = r.tvs;
+    try { localStorage.setItem('tvh-code', code); } catch (e) {}
+    $('login').style.display = 'none'; $('app').style.display = 'block'; $('roleBtn').style.display = '';
+    $('who').textContent = USER.role === 'admin' ? '관리자' : USER.dept + ' 담당자';
+    if (USER.role === 'admin') $('logBox').style.display = '';
+    refresh().then(openFromLink);
+  }).catch(function (e) {
+    $('loginErr').style.display = 'block'; $('loginErr').textContent = e.message || e;
+  }).then(function () { $('loginBtn').disabled = false; });
+}
+$('loginBtn').onclick = function () { login($('code').value.trim()); };
+$('code').onkeydown = function (e) { if (e.key === 'Enter') $('loginBtn').onclick(); };
+$('roleBtn').onclick = function () { var c = $('roleCard'); c.style.display = c.style.display === 'none' ? '' : 'none'; };
+try { var saved = localStorage.getItem('tvh-code'); if (saved) { $('code').value = saved; login(saved); } } catch (e) {}
+
+/* 승인 메일 링크(?action=approve&id=…)로 들어오면 그 초안을 바로 연다 */
+function openFromLink() {
+  google.script.url.getLocation(function (loc) {
+    var id = loc.parameter && loc.parameter.id;
+    if (!id) return;
+    tab('wait');
+    var el = document.querySelector('[data-id="' + id + '"]');
+    if (el) { el.scrollIntoView({ behavior: 'smooth' }); el.style.boxShadow = '0 0 0 3px #1d4ed8'; }
+    else toast('이미 처리된 초안입니다');
+  });
+}
+
+/* ---------- 탭 ---------- */
+document.querySelectorAll('nav button').forEach(function (b) { b.onclick = function () { tab(b.dataset.tab); }; });
+function tab(t) {
+  document.querySelectorAll('nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === t); });
+  ['up', 'wait', 'live'].forEach(function (x) { $('tab-' + x).style.display = x === t ? '' : 'none'; });
+  if (t === 'live' && USER.role === 'admin') call('apiLog', CODE).then(drawLog).catch(err);
+}
+
+function refresh() { return call('apiState', CODE).then(draw).catch(err); }
+setInterval(function () { if (CODE) refresh(); }, 60000);
+
+/* ---------- 미리보기 ---------- */
+function preview(box, item) { if (window.Slide) Slide.render(item, box); else box.innerHTML = '<div style="color:#fff;padding:20px">미리보기를 불러오지 못했습니다</div>'; }
+
+/* ---------- ① 올리기 ---------- */
+var drop = $('drop');
+drop.onclick = function () { $('file').click(); };
+drop.ondragover = function (e) { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = function () { drop.classList.remove('over'); };
+drop.ondrop = function (e) { e.preventDefault(); drop.classList.remove('over'); pick(e.dataTransfer.files[0]); };
+$('file').onchange = function () { pick(this.files[0]); };
+function pick(f) {
+  if (!f) return;
+  if (f.size > 12 * 1024 * 1024) return toast('파일이 너무 커요 (12MB 이하)');
+  FILE = f; $('fileName').textContent = '선택한 파일: ' + f.name;
+}
+function readFile(f) {
+  return new Promise(function (ok) {
+    var r = new FileReader();
+    r.onload = function () { ok({ name: f.name, mime: f.type || 'application/octet-stream', data: String(r.result).split(',')[1] }); };
+    r.readAsDataURL(f);
+  });
+}
+
+var STEP_NAMES = ['읽기', '판단·추출', '규칙 검사', '초안 저장'];
+function stepsShow(doneN, nowName) {
+  var ul = $('steps'); ul.style.display = '';
+  ul.innerHTML = STEP_NAMES.map(function (n, i) {
+    return '<li class="' + (i < doneN ? 'done' : i === doneN ? 'now' : '') + '">' + n + (i === doneN && nowName ? ' — ' + nowName : '') + '</li>';
+  }).join('');
+}
+
+$('goBtn').onclick = function () {
+  var link = $('link').value.trim(), text = $('text').value.trim();
+  $('answer').style.display = 'none'; $('draft').innerHTML = '';
+  if (!FILE && !link && /https?:\/\//.test(text)) { link = text.match(/https?:\/\/\S+/)[0]; }
+  if (!FILE && !link) {
+    if (!text) return toast('포스터, 링크, 문장 중 하나를 넣어 주세요');
+    return command(text);
+  }
+  $('goBtn').disabled = true;
+  stepsShow(0, 'AI가 내용을 읽고 있어요');
+  var tick = setTimeout(function () { stepsShow(1, '날짜·대상·장소를 뽑고 있어요'); }, 2500);
+  (FILE ? readFile(FILE) : Promise.resolve(null)).then(function (f) {
+    return call('apiUpload', CODE, { files: f ? [f] : [], url: link, text: text });
+  }).then(function (card) {
+    clearTimeout(tick);
+    stepsShow(4);
+    $('steps').innerHTML = card.steps.map(function (s) { return '<li class="done">' + esc(s.name) + ' — ' + esc(s.msg) + ' <span class="hint">(' + (s.ms / 1000).toFixed(1) + '초)</span></li>'; }).join('');
+    FILE = null; $('fileName').textContent = ''; $('link').value = ''; $('text').value = '';
+    if (card.status === '승인대기') { $('draft').appendChild(editor(card, true)); }
+    else { $('answer').style.display = ''; $('answer').textContent = 'TV 송출에 맞지 않아 제외했어요: ' + card.reason + '\n(잘못 판단했다면 ② 승인대기 아래 "AI가 거른 글"에서 되살릴 수 있어요)'; }
+    refresh();
+  }).catch(function (e) { clearTimeout(tick); $('steps').style.display = 'none'; err(e); })
+    .then(function () { $('goBtn').disabled = false; });
+};
+
+/* 한 문장 명령: 해석 → 확인 카드 → [확인] 시 실행 */
+function command(text) {
+  $('goBtn').disabled = true;
+  call('apiCommand', CODE, text).then(function (r) {
+    var a = $('answer'); a.style.display = '';
+    a.innerHTML = esc(r.text);
+    if (r.kind === 'confirm') {
+      PENDING = r.call;
+      a.innerHTML += '<div class="row" style="margin-top:10px"><button class="primary" id="cmdOk">확인 (실행)</button><button id="cmdNo">취소</button></div>';
+      $('cmdOk').onclick = function () {
+        this.disabled = true;
+        call('apiRunCommand', CODE, PENDING).then(function (s) { draw(s); a.textContent = '✓ 처리했어요.'; $('text').value = ''; }).catch(err);
+      };
+      $('cmdNo').onclick = function () { a.style.display = 'none'; };
+    }
+  }).catch(err).then(function () { $('goBtn').disabled = false; });
+}
+
+/* ---------- 초안 편집 카드 (승인대기와 올리기 결과에서 같이 씀) ---------- */
+function editor(c, open) {
+  var el = document.createElement('div');
+  el.className = 'card'; el.dataset.id = c.id;
+  var tvBoxes = TVS.map(function (t) {
+    var on = String(c.tvs || USER.defaultTv || '').split(/[,\s]+/).indexOf(t.code) >= 0;
+    return '<label><input type="checkbox" value="' + esc(t.code) + '"' + (on ? ' checked' : '') + '>' + esc(t.name) + '</label>';
+  }).join('');
+  el.innerHTML =
+    '<div class="meta">' + esc(c.source) + ' · ' + esc(c.created || '') + (c.dept ? ' · ' + esc(c.dept) : '') + '</div>' +
+    (c.check ? '<div class="warn">확인 필요: ' + esc(c.check) + '</div>' : '') +
+    '<div class="grid" style="margin-top:8px"><div><div class="preview"></div>' +
+      '<div class="why"><b>AI 판단</b> ' + esc(c.reason) + (c.evidence ? '\n<b>근거</b>\n' + esc(c.evidence) : '') + '</div></div>' +
+    '<div class="f">' +
+      '<label>제목</label><input type="text" data-k="title" value="' + esc(c.title) + '">' +
+      '<label>핵심 내용 (줄마다 하나, 최대 3줄)</label><textarea data-k="lines">' + esc((c.lines || []).join('\n')) + '</textarea>' +
+      '<label>기간 표시</label><input type="text" data-k="period" value="' + esc(c.period) + '">' +
+      '<div class="row"><div><label>대상</label><input type="text" data-k="target" value="' + esc(c.target) + '"></div>' +
+      '<div><label>장소</label><input type="text" data-k="place" value="' + esc(c.place) + '"></div></div>' +
+      '<div class="row"><div><label>송출 시작</label><input type="date" data-k="start" value="' + esc(c.start) + '"></div>' +
+      '<div><label>송출 끝</label><input type="date" data-k="end" value="' + esc(c.end) + '"></div></div>' +
+      '<label>어느 TV에?</label><div class="tvs">' + tvBoxes + '</div>' +
+      '<div class="row" style="margin-top:14px"><button class="primary" data-a="ok">승인하고 송출</button><button class="danger" data-a="no">반려</button></div>' +
+    '</div></div>';
+  var box = el.querySelector('.preview');
+  function current() {
+    var f = {};
+    el.querySelectorAll('[data-k]').forEach(function (i) { f[i.dataset.k] = i.value; });
+    f.lines = f.lines.split('\n').map(function (s) { return s.trim(); }).filter(String).slice(0, 3);
+    f.tvs = [].map.call(el.querySelectorAll('.tvs input:checked'), function (i) { return i.value; }).join(',');
+    return f;
+  }
+  function redraw() { var f = current(); preview(box, Object.assign({}, c, f)); }
+  el.addEventListener('input', redraw);
+  setTimeout(redraw, 0);
+  el.querySelector('[data-a=ok]').onclick = function () {
+    var f = current();
+    if (!f.tvs) return toast('송출할 TV를 하나 이상 골라 주세요');
+    this.disabled = true;
+    call('apiApprove', CODE, c.id, f).then(function (s) { draw(s); el.remove(); toast('승인했어요. 2분 안에 TV에 나옵니다.'); }).catch(err);
+  };
+  el.querySelector('[data-a=no]').onclick = function () {
+    var why = prompt('반려 이유 (선택)') ; if (why === null) return;
+    call('apiReject', CODE, c.id, why).then(function (s) { draw(s); el.remove(); toast('반려했어요'); }).catch(err);
+  };
+  return el;
+}
+
+/* ---------- 그리기 ---------- */
+function draw(s) {
+  STATE = s; TVS = s.tvs;
+  $('nWait').style.display = s.wait.length ? '' : 'none'; $('nWait').textContent = s.wait.length;
+  var wl = $('waitList'); wl.innerHTML = '';
+  if (!s.wait.length) wl.innerHTML = '<div class="card empty">승인할 초안이 없어요 👍</div>';
+  s.wait.forEach(function (c) { wl.appendChild(editor(c)); });
+
+  $('skipList').innerHTML = s.skipped.length ? s.skipped.map(function (c) {
+    return '<div style="padding:8px 0;border-bottom:1px solid var(--line)"><b>' + esc(c.title) + '</b> <span class="meta">' + esc(c.source) + '</span><br>' +
+      '<span class="meta">' + esc(c.reason) + '</span> <button style="padding:4px 10px;font-size:13px" onclick="restore(\'' + c.id + '\')">되살리기</button></div>';
+  }).join('') : '<p class="hint">없음</p>';
+
+  $('tvList').innerHTML = s.tvs.map(function (t) {
+    var on = t.state === '켜짐';
+    return '<span class="chip ' + (on ? 'on' : t.state === '꺼짐' ? 'off' : '') + '">' + esc(t.name) + ' · ' + esc(t.state) +
+      (t.lastSeen ? ' (' + esc(String(t.lastSeen).slice(5, 16)) + ')' : '') + '</span> ' +
+      '<a class="meta" href="' + BASE + '?tv=' + encodeURIComponent(t.code) + '" target="_blank">화면 보기</a> ';
+  }).join('');
+
+  var ll = $('liveList'); ll.innerHTML = '';
+  if (!s.live.length) ll.innerHTML = '<div class="card empty">지금 송출 중인 홍보물이 없어요</div>';
+  s.live.forEach(function (c) {
+    var el = document.createElement('div'); el.className = 'card mini';
+    el.innerHTML = '<div class="preview"></div><div class="body"><h3>' + esc(c.title) + '</h3>' +
+      '<div class="meta">' + esc(c.start) + ' ~ ' + esc(c.end) + ' · TV: ' + esc(c.tvs || '전체') + ' · ' + esc(c.source) + '</div>' +
+      '<div class="row" style="margin-top:10px;max-width:420px"><input type="date" value="' + esc(c.end) + '"><button>종료일 변경</button><button class="danger">송출 중지</button></div></div>';
+    ll.appendChild(el);
+    preview(el.querySelector('.preview'), c);
+    var bs = el.querySelectorAll('button');
+    bs[0].onclick = function () {
+      var d = el.querySelector('input').value;
+      call('apiRunCommand', CODE, { name: 'extend_content', args: { content_id: c.id, end_date: d } }).then(function (s2) { draw(s2); toast('종료일을 바꿨어요'); }).catch(err);
+    };
+    bs[1].onclick = function () {
+      if (!confirm('「' + c.title + '」 송출을 중지할까요?')) return;
+      call('apiStop', CODE, c.id).then(function (s2) { draw(s2); toast('중지했어요. 2분 안에 TV에서 내려갑니다.'); }).catch(err);
+    };
+  });
+}
+
+function restore(id) { call('apiRestore', CODE, id).then(function (s) { draw(s); tab('wait'); toast('승인대기로 옮겼어요'); }).catch(err); }
+
+function drawLog(rows) {
+  $('logList').innerHTML = '<table><tr><th>시각</th><th>단계</th><th>내용</th><th>초</th><th>토큰</th><th>결과</th></tr>' +
+    rows.map(function (r) {
+      return '<tr><td>' + esc(String(r['시각']).slice(5)) + '</td><td>' + esc(r['단계']) + '</td><td>' + esc(r['내용']) + '</td><td>' +
+        (r['소요ms'] ? (r['소요ms'] / 1000).toFixed(1) : '') + '</td><td>' + esc(r['토큰수']) + '</td><td>' + esc(r['결과']) + '</td></tr>';
+    }).join('') + '</table>';
+}
+</script>
+</body>
+</html>

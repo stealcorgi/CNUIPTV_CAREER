@@ -1,0 +1,6 @@
+collector/config.json
+collector/state/
+collector/logs/
+__pycache__/
+*.log
+평가/raw/
