@@ -28,7 +28,7 @@ var APP = {
   },
   TAB_NAMES: { content: '콘텐츠', tv: 'TV', dept: '부서', log: '로그', eval: '평가', source: '수집원', template: '템플릿', program: '편성' },
   // 기본 템플릿 = 부서가 준 디자인 11종 (그림은 GitHub Pages docs/templates/, 글자 자리는 AI가 읽어 slide.js 에 저장)
-  BUILTIN_TEMPLATES: [['cnu_news', 'CNU NEWS'], ['cnu_notice', 'CNU NOTICE'], ['xmas1', '크리스마스 1'], ['xmas2', '크리스마스 2'], ['xmas3', '크리스마스 3'], ['people1', '일러스트 1'], ['people2', '일러스트 2'], ['people3', '일러스트 3'], ['winter1', '겨울밤 1'], ['winter2', '겨울밤 2'], ['winter3', '겨울밤 3'], ['autumn1', '가을 1'], ['autumn2', '가을 2'], ['autumn3', '가을 3'], ['leaf1', '초록 잎 1'], ['leaf2', '초록 잎 2'], ['leaf3', '초록 잎 3'], ['leaf4', '초록 잎 4'], ['sea1', '여름바다 1'], ['sea2', '여름바다 2'], ['sea3', '여름바다 3'], ['sea4', '여름바다 4'], ['sea5', '여름바다 5'], ['flower1', '꽃 액자 1'], ['flower2', '꽃 액자 2'], ['gold1', '골드 리본 1'], ['gold2', '골드 리본 2']],
+  BUILTIN_TEMPLATES: [['cnu_news', 'CNU NEWS'], ['cnu_notice', 'CNU NOTICE'], ['xmas1', '크리스마스 1'], ['xmas2', '크리스마스 2'], ['people1', '일러스트 1'], ['people2', '일러스트 2'], ['winter1', '겨울밤 1'], ['winter2', '겨울밤 2'], ['autumn1', '가을 1'], ['autumn2', '가을 2'], ['leaf1', '초록 잎 1'], ['leaf2', '초록 잎 2'], ['sea1', '여름바다 1'], ['sea2', '여름바다 2'], ['gold1', '골드 리본 1'], ['gold2', '골드 리본 2']],
   DEFAULT_TEMPLATE: 'cnu_notice',
   STATUS: { WAIT: '승인대기', LIVE: '송출중', REJECT: '반려', END: '종료', SKIP: 'AI제외', STOP: '중지' },
   OFFLINE_MIN: 15

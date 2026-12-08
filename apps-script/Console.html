@@ -146,12 +146,19 @@
   .seg { display:flex; gap:6px; flex-wrap:wrap; }
   .seg button { padding:8px 16px; border-radius:20px; }
   .seg button.on { background:var(--blue); border-color:var(--blue); color:#fff; font-weight:700; }
-  .txs { margin-top:10px; background:#f6f8fc; border-radius:12px; padding:10px 12px; display:flex; flex-direction:column; gap:8px; }
-  .tx { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:15px; }
-  .tx b { min-width:40px; }
-  .tx select { padding:6px 8px; border:1px solid var(--line); border-radius:8px; font:inherit; }
-  .tx input[type=color] { width:44px; height:32px; padding:0; border:1px solid var(--line); border-radius:8px; background:#fff; }
-  .tx button { padding:5px 10px; font-size:13px; }
+  .txs { margin-top:10px; background:#f6f8fc; border-radius:12px; padding:8px 10px; display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; }
+  .txs .qrl { flex-basis:100%; display:flex; gap:6px; align-items:center; font-size:14px; }
+  .txs .qrl input { flex:1; min-width:0; padding:6px 8px; border:1px solid var(--line); border-radius:8px; font:inherit; }
+  .txs .qrl button { padding:5px 10px; font-size:13px; white-space:nowrap; }
+  .sendrow { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin-top:12px; font-size:14px; }
+  .sendrow .tvs { margin:0; }
+  .sendrow .tvs label { font-size:14px; padding:4px 10px; }
+  .sendrow input[type=number] { width:64px; padding:5px 6px; font-size:14px; }
+  .tx { display:flex; align-items:center; gap:5px; font-size:14px; white-space:nowrap; }
+  .tx b { margin-right:2px; }
+  .tx select { padding:4px 6px; border:1px solid var(--line); border-radius:8px; font:inherit; }
+  .tx input[type=color] { width:34px; height:28px; padding:0; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  .tx button { padding:3px 7px; font-size:12px; }
   .tune-tag { display:flex; align-items:center; gap:8px; }
   .tune-tag b { display:inline-block; width:12px; height:12px; border-radius:3px; }
   .tune-tag input { flex:1; min-width:0; padding:7px 10px; border:1px solid var(--line); border-radius:8px; font:inherit; }
@@ -290,7 +297,8 @@
     <div id="req-one">
     <div class="card f">
       <label style="margin-top:0">템플릿</label>
-      <select id="rTpl" class="sel"></select>
+      <div style="display:flex;gap:12px;align-items:center"><select id="rTpl" class="sel" style="flex:1"></select>
+        <div class="preview" id="rTplPrev" style="width:192px;flex:none"></div></div>
       <label>사진·영상 파일</label>
       <div class="drop" id="drop"><b>사진이나 영상 파일을 여기에 추가하세요</b>끌어다 놓거나 눌러서 고르기 (휴대폰이면 사진 찍기) · 포스터 사진·PDF·PPT·영상(mp4)
         <input type="file" id="file" accept="image/*,video/mp4,video/webm,application/pdf,.ppt,.pptx,.pps,.ppsx" style="display:none"></div>
@@ -434,11 +442,14 @@ function reqSub(x) {
   document.querySelectorAll('#reqNav button').forEach(function (b) { b.classList.toggle('on', b.dataset.sub === x); });
   $('req-one').style.display = x === 'one' ? '' : 'none'; $('req-auto').style.display = x === 'auto' ? '' : 'none';
   if (x === 'one') fillTplSelect();
+  refit();
 }
 function fillTplSelect() {
   var sel = $('rTpl'), keep = sel.value || USER.defaultTemplate || 'cnu_notice';
   sel.innerHTML = TEMPLATES.map(function (t) { return '<option value="' + esc(t.id) + '">' + esc(t.name) + '</option>'; }).join('');
-  sel.value = tplById(keep) ? keep : (USER.defaultTemplate || 'cnu_notice');
+  sel.value = tplById(keep) ? keep : (tplById(USER.defaultTemplate) ? USER.defaultTemplate : (TEMPLATES[0] || {}).id);
+  sel.onchange = function () { var t = tplById(sel.value); if (t) preview($('rTplPrev'), Object.assign({}, SAMPLE, { template: t.def })); };
+  sel.onchange();
 }
 var SEND = ['wait', 'live', 'prog'];
 function tab(t) {
@@ -455,12 +466,21 @@ function tab(t) {
   if (t === 'prog') drawProgTvs();
   if (t === 'tpl') tplSub(TPLSUB);
   window.scrollTo(0, 0);
+  refit();
 }
+/* 숨어 있던 탭에서 그린 미리보기는 크기가 0이라, 탭을 열 때 다시 맞춘다 */
+function refit() { setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 30); }
 
 function refresh() { return call('apiState', CODE).then(draw).catch(err); }
 setInterval(function () { if (CODE) refresh(); }, 60000);
 
 /* ---------- 미리보기 ---------- */
+/* 보일 때 그리기 (템플릿이 많아도 화면이 멈추지 않게) */
+function lazyPreview(box, item) {
+  if (!('IntersectionObserver' in window)) return preview(box, item);
+  var io = new IntersectionObserver(function (es) { if (es[0].isIntersecting) { io.disconnect(); preview(box, item); } }, { rootMargin: '200px' });
+  io.observe(box);
+}
 function preview(box, item) { if (window.Slide) Slide.render(item, box); else box.innerHTML = '<div style="color:#fff;padding:20px">미리보기를 불러오지 못했습니다</div>'; }
 
 /* ---------- ① 올리기 ---------- */
@@ -574,10 +594,10 @@ function txRow(name, p, st) {
   st = st || {};
   var size = +st[p + 's'] || 1, col = st[p + 'c'] || '';
   var opts = [[0.8, '작게'], [1, '보통'], [1.2, '크게'], [1.4, '아주 크게']];
-  return '<div class="tx"><b>' + name + '</b><span>크기</span><select data-x="' + p + 's">' + opts.map(function (o) {
+  return '<div class="tx"><b>' + name + '</b><select data-x="' + p + 's" title="글자 크기">' + opts.map(function (o) {
       return '<option value="' + o[0] + '"' + (Math.abs(o[0] - size) < .01 ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
-    '<span>색</span><input type="color" data-x="' + p + 'c" data-def="#333333" value="' + (col || '#333333') + '"' + (col ? ' data-on="1"' : '') + '>' +
-    '<button type="button" data-xr="' + p + 'c">템플릿 색</button></div>';
+    '<input type="color" data-x="' + p + 'c" data-def="#333333" value="' + (col || '#333333') + '"' + (col ? ' data-on="1"' : '') + ' title="글자 색">' +
+    '<button type="button" data-xr="' + p + 'c" title="템플릿 색으로">기본색</button></div>';
 }
 
 /* ---------- 초안 편집 카드 (승인대기와 올리기 결과에서 같이 씀) ---------- */
@@ -593,7 +613,9 @@ function editor(c, open) {
       esc(c.source) + ' · ' + esc(c.created || '') + (c.dept ? ' · ' + esc(c.dept) : '') + '</div>' +
     (c.check ? '<div class="warn">확인 필요: ' + esc(c.check) + '</div>' : '') +
     '<div class="grid" style="margin-top:8px"><div><div class="preview"></div>' +
-      '<div class="txs">' + txRow('제목', 't', c.style) + txRow('내용', 'b', c.style) + '</div></div>' +
+      '<div class="txs">' + txRow('제목', 't', c.style) + txRow('내용', 'b', c.style) +
+        '<div class="qrl"><b>QR</b><input type="url" data-k="qr" value="' + esc(c.qr || c.url || '') + '" placeholder="QR코드 연결 주소 https://" title="업체 채용 공고처럼 다른 곳(기업 홈페이지 등)으로 보내려면 바꾸세요">' +
+        (c.url ? '<button type="button" data-a="qrreset">원문 주소로</button>' : '') + '</div></div></div>' +
     '<div class="f">' +
       '<label>제목</label><input type="text" data-k="title" value="' + esc(c.title) + '">' +
       '<label>핵심 내용 (줄마다 하나, 최대 3줄)</label><textarea data-k="lines">' + esc((c.lines || []).join('\n')) + '</textarea>' +
@@ -602,11 +624,8 @@ function editor(c, open) {
       '<div><label>장소</label><input type="text" data-k="place" value="' + esc(c.place) + '"></div></div>' +
       '<div class="row"><div><label>송출 시작</label><input type="date" data-k="start" value="' + esc(c.start) + '"></div>' +
       '<div><label>송출 끝</label><input type="date" data-k="end" value="' + esc(c.end) + '"></div></div>' +
-      '<label>QR코드 연결 주소 <span class="hint" style="margin:0">— 업체 채용 공고처럼 학교 게시판이 아닌 곳(기업 홈페이지 등)으로 보내려면 바꾸세요</span></label>' +
-      '<div class="row"><input type="url" data-k="qr" value="' + esc(c.qr || c.url || '') + '" placeholder="https://" style="flex:1">' +
-      (c.url ? '<button type="button" data-a="qrreset" style="white-space:nowrap">원문 주소로</button>' : '') + '</div>' +
-      '<label>어느 TV에?</label><div class="tvs">' + tvBoxes + '</div>' +
-      '<label>송출시간 (초' + (c.kind === '영상' ? ', 0 = 영상 끝까지' : c.kind === '슬라이드' ? ', 한 장당' : '') + ')</label><input type="number" data-k="seconds" min="0" max="600" value="' + esc(c.seconds) + '" style="max-width:120px">' +
+      '<div class="sendrow"><b>송출 TV</b><div class="tvs">' + tvBoxes + '</div>' +
+        '<b>송출시간</b><input type="number" data-k="seconds" min="0" max="600" value="' + esc(c.seconds) + '"><span>초' + (c.kind === '영상' ? ' (0 = 영상 끝까지)' : c.kind === '슬라이드' ? ' (한 장당)' : '') + '</span></div>' +
       '<label>템플릿 (화면 디자인)</label><select class="sel" data-tsel>' + TEMPLATES.map(function (t) {
         var on = (c.templateId || USER.defaultTemplate || 'cnu_notice') === t.id;
         return '<option value="' + esc(t.id) + '"' + (on ? ' selected' : '') + '>' + esc(t.name) + '</option>';
@@ -689,6 +708,7 @@ function tplSub(x) {
   TPLSUB = x;
   document.querySelectorAll('#tplNav button').forEach(function (b) { b.classList.toggle('on', b.dataset.sub === x); });
   ['list', 'make', 'tune'].forEach(function (k) { $('tpl-' + k).style.display = k === x ? '' : 'none'; });
+  refit();
   if (x === 'list') drawTemplates();
   if (x === 'make') { mkShow(); if (AUTO) aShow(); }
   if (x === 'tune') tuneOpen();
@@ -706,7 +726,7 @@ function drawTemplates() {
     d.innerHTML = (t.id === def ? '<span class="use">✓ 사용 중</span>' : '') + '<div class="preview"></div><b>' + esc(t.name) + (t.builtin ? '' : ' <span class="hint">(' + esc(t.dept) + ')</span>') + '</b>' +
       '<div class="acts"><button data-a="tune">세부조정</button>' + (t.builtin ? '' : '<button class="danger" data-a="del">삭제</button>') + '</div>';
     g.appendChild(d);
-    preview(d.querySelector('.preview'), Object.assign({}, SAMPLE, { template: t.def }));
+    lazyPreview(d.querySelector('.preview'), Object.assign({}, SAMPLE, { template: t.def }));
     d.onclick = function () { if (t.id !== (USER.defaultTemplate || 'cnu_notice')) useTemplate(t); };
     d.querySelector('[data-a=tune]').onclick = function (e) { e.stopPropagation(); TUNE.id = t.id; tplSub('tune'); };
     var bx = d.querySelector('[data-a=del]');
@@ -823,6 +843,7 @@ function tuneRender(first) {
 function tuneOpen() {
   var sel = $('uTpl');
   if (!TUNE.id || !tplById(TUNE.id)) TUNE.id = USER.defaultTemplate || 'cnu_notice';
+  if (!tplById(TUNE.id)) TUNE.id = (TEMPLATES[0] || {}).id;
   sel.innerHTML = TEMPLATES.map(function (t) { return '<option value="' + esc(t.id) + '">' + esc(t.name) + (t.builtin ? ' (기본)' : '') + '</option>'; }).join('');
   sel.value = TUNE.id;
   sel.onchange = function () { TUNE.id = sel.value; tuneLoad(); };
@@ -871,7 +892,7 @@ function tuneOpts() {
   $('uPer').querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', String(TUNE.per) === b.dataset.v); });
   $('uKey').innerHTML = TKEYS.map(function (k) {
     return '<label><input type="checkbox" data-h="' + k[3] + '"' + (TUNE.hide[k[3]] ? '' : ' checked') + '><b style="background:' + k[2] + '"></b>' + k[1] + '</label>';
-  }).join('') + '<label><input type="checkbox" data-d="1"' + (TUNE.dday ? ' checked' : '') + '><b style="background:' + DDC + '"></b>마감 D-day 표시</label>';
+  }).join('') + '<label><input type="checkbox" data-d="1"' + (TUNE.dday ? ' checked' : '') + '><b style="background:' + DDC + '"></b>D-day</label>';
   $('uKey').querySelectorAll('input[data-h]').forEach(function (c) { c.onchange = function () { if (c.checked) delete TUNE.hide[c.dataset.h]; else TUNE.hide[c.dataset.h] = 1; tuneRender(); tuneBoxes(); }; });
   $('uKey').querySelector('input[data-d]').onchange = function () { TUNE.dday = this.checked; tuneRender(); tuneBoxes(); };
 }
@@ -890,7 +911,7 @@ function tuneBoxes() {
   var ov = $('uOv'); ov.innerHTML = '';
   var list = TKEYS.filter(function (k) { return !TUNE.hide[k[3]]; }).map(function (k) { return { v: TUNE.box[k[0]], name: k[1], color: k[2], sq: k[0] === 'qrArea' }; });
   TUNE.tags.forEach(function (g, i) { list.push({ v: g, name: '태그' + (i + 1) + (g.text ? ' ' + g.text : ''), color: TAGC }); });
-  if (TUNE.dday) list.push({ v: TUNE.box.ddayArea, name: '마감 D-day', color: DDC });
+  if (TUNE.dday) list.push({ v: TUNE.box.ddayArea, name: 'D-day', color: DDC });
   list.forEach(function (e) {
     var v = e.v, d = document.createElement('div');
     d.className = 'bx'; d.style.borderColor = e.color;
@@ -938,7 +959,7 @@ function draw(s) {
   STATE = s; TVS = s.tvs;
   $('bulkTv').innerHTML = '<option value="">각 초안에 정한 TV로</option>' + TVS.map(function (t) { return '<option value="' + esc(t.code) + '">모두 ' + esc(t.name) + '(' + esc(t.code) + ')로</option>'; }).join('') +
     (TVS.length > 1 ? '<option value="' + esc(TVS.map(function (t) { return t.code; }).join(',')) + '">모두 우리 TV 전부로</option>' : '');
-  if (s.templates) { TEMPLATES = s.templates; if (s.user) USER.defaultTemplate = s.user.defaultTemplate; if ($('tab-tpl').style.display !== 'none' && TPLSUB === 'list') drawTemplates(); }
+  if (s.templates) { TEMPLATES = s.templates; if (s.user) USER.defaultTemplate = s.user.defaultTemplate; if ($('tab-tpl').style.display !== 'none' && TPLSUB === 'list') drawTemplates(); fillTplSelect(); }
   drawSources(s.sources);
   $('nWait').style.display = s.wait.length ? '' : 'none'; $('nWait').textContent = s.wait.length;
   $('nWaitHome').style.display = s.wait.length ? '' : 'none'; $('nWaitHome').textContent = s.wait.length;
