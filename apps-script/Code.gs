@@ -17,16 +17,21 @@ var APP = {
   TABS: {
     content: ['ID', '상태', '출처', '부서', '원문주소', '원문키', '분류', '제목', '핵심1', '핵심2', '핵심3',
               '기간표시', '대상', '장소', '신청', '송출시작', '송출종료', 'TV', '이미지', '표시초',
-              '적합', '판단이유', '확인필요', '근거', '등록시각', '승인시각', '처리자', '수정횟수', '프롬프트버전', '토큰수', '템플릿'],
+              '적합', '판단이유', '확인필요', '근거', '등록시각', '승인시각', '처리자', '수정횟수', '프롬프트버전', '토큰수', '템플릿', '형식', '미디어'],
     tv:      ['코드', '이름', '위치', '부서', '마지막신호', '상태', '알림보냄', '플레이어버전'],
     dept:    ['부서', '담당메일', '접속코드', '자동승인', '기본TV', '기본템플릿'],
     source:  ['ID', '부서', '이름', '주소', '방식', 'TV', '상태', '본글목록', '마지막확인', '마지막결과', '연속실패', '등록시각', '확인시각', '요일', '최근일수'],
-    template:['ID', '이름', '부서', '기반', '배경', '글자색', '강조색', '배치', '등록시각', '영역', '포스터영역', '바탕색', 'AI판단'],
+    template:['ID', '이름', '부서', '기반', '배경', '글자색', '강조색', '배치', '등록시각', '영역', '포스터영역', '바탕색', 'AI판단', '제목영역', '제목색'],
+    program: ['TV', '순서', '종류', '콘텐츠ID', '반복', '표시초', '시작시각', '끝시각', '요일'],
     log:     ['시각', '단계', '콘텐츠ID', '내용', '소요ms', '토큰수', '결과'],
     eval:    ['평가ID', '원문주소', '정답_적합', '정답_제목', '정답_종료일', '버전', 'AI_적합', 'AI_제목', 'AI_종료일', '적합일치', '종료일일치', '실행회차', '시각']
   },
-  TAB_NAMES: { content: '콘텐츠', tv: 'TV', dept: '부서', log: '로그', eval: '평가', source: '수집원', template: '템플릿' },
-  BUILTIN_TEMPLATES: [['navy', '기본 (남색)'], ['green', '전남대 초록'], ['light', '밝은 흰색'], ['poster', '포스터 크게']],
+  TAB_NAMES: { content: '콘텐츠', tv: 'TV', dept: '부서', log: '로그', eval: '평가', source: '수집원', template: '템플릿', program: '편성' },
+  // 기본 템플릿 = 부서가 준 디자인 11종 (그림은 GitHub Pages docs/templates/, 글자 자리는 AI가 읽어 slide.js 에 저장)
+  BUILTIN_TEMPLATES: [['cnu_notice', 'CNU NOTICE'], ['cnu_news', 'CNU NEWS'], ['spring1', '봄 꽃'], ['spring2', '봄 들판'],
+                      ['summer1', '여름 바다'], ['summer2', '여름 잎'], ['autumn1', '가을 단풍'], ['autumn2', '가을 낙엽'],
+                      ['winter1', '겨울 리본'], ['winter2', '겨울 밤'], ['winter3', '겨울 성탄']],
+  DEFAULT_TEMPLATE: 'cnu_notice',
   STATUS: { WAIT: '승인대기', LIVE: '송출중', REJECT: '반려', END: '종료', SKIP: 'AI제외', STOP: '중지' },
   OFFLINE_MIN: 15
 };
@@ -84,9 +89,12 @@ function seed_(ss) {
     ]);
   }
   var tv = ss.getSheetByName(APP.TAB_NAMES.tv);
+  if (tv.getLastRow() >= 2 && !tv.getRange(2, 1, tv.getLastRow() - 1, 1).getValues().some(function (r) { return r[0] === 'TV2'; }))
+    tv.appendRow(['TV2', '진로취업 2층 TV', '시험용 미니PC 2', '진로취업']);     // 진로취업본부 TV는 2대
   if (tv.getLastRow() < 2) {
-    tv.getRange(2, 1, 2, 4).setValues([
+    tv.getRange(2, 1, 3, 4).setValues([
       ['TV1', '진로취업 1층 TV', '시험용 미니PC', '진로취업'],
+      ['TV2', '진로취업 2층 TV', '시험용 미니PC 2', '진로취업'],
       ['DEMO', '시연용 TV', '심사위원 확인용 화면', '시연용']
     ]);
   }
@@ -225,8 +233,19 @@ function playlist_(code, ver) {
     if (c['송출종료'] && c['송출종료'] < d) return;
     items.push(toSlide_(c, tmap));
   });
-  return { tv: { code: code, name: tv['이름'] }, items: items, updated: now_() };
+  return { tv: { code: code, name: tv['이름'] }, items: items, program: programFor_(code), updated: now_() };
 }
+
+/* TV 편성: 순서대로 [콘텐츠 n회 / 나머지 전체 n바퀴], 시간대·요일. 비어 있으면 승인된 것을 차례로 */
+function programFor_(code) {
+  return readAll_('program').filter(function (r) { return String(r['TV']).toUpperCase() === code; })
+    .sort(function (a, b) { return (+a['순서'] || 0) - (+b['순서'] || 0); })
+    .map(function (r) {
+      return { type: r['종류'] === '나머지' ? 'rest' : 'item', id: r['콘텐츠ID'] || '', repeat: Math.max(1, +r['반복'] || 1),
+               seconds: +r['표시초'] || 0, from: hm_(r['시작시각']), to: hm_(r['끝시각']), days: String(r['요일'] || '매일') };
+    });
+}
+function hm_(v) { if (v instanceof Date) return Utilities.formatDate(v, 'Asia/Seoul', 'HH:mm'); var m = String(v || '').match(/(\d{1,2}):(\d{2})/); return m ? ('0' + m[1]).slice(-2) + ':' + m[2] : ''; }
 
 function tvMatch_(list, code) {
   var s = String(list || '').trim();
@@ -240,7 +259,8 @@ function templateMap_() {
   readAll_('template').forEach(function (t) {
     m[t.ID] = { id: t.ID, name: t['이름'], dept: t['부서'], base: t['기반'] || 'navy', bg: t['배경'],
                 color: t['글자색'], accent: t['강조색'], layout: t['배치'] || 'split', bgColor: t['바탕색'] || '',
-                area: parseJson_(t['영역']), posterArea: parseJson_(t['포스터영역']) };
+                area: parseJson_(t['영역']), posterArea: parseJson_(t['포스터영역']),
+                titleArea: parseJson_(t['제목영역']), titleColor: t['제목색'] || '' };
   });
   return m;
 }
@@ -250,12 +270,13 @@ function parseJson_(v) { try { return v ? JSON.parse(v) : null; } catch (e) { re
 function toSlide_(c, tmap) {
   var tp = String(c['템플릿'] || '').trim();
   return {
-    template: tmap && tmap[tp] ? tmap[tp] : (tp || 'navy'),
+    template: tmap && tmap[tp] ? tmap[tp] : (tp || APP.DEFAULT_TEMPLATE),
+    kind: c['형식'] || '포스터', media: parseJson_(c['미디어']) || null,
     id: c.ID, badge: c['분류'], dept: c['부서'], title: c['제목'],
     lines: [c['핵심1'], c['핵심2'], c['핵심3']].filter(String),
     period: c['기간표시'], target: c['대상'], place: c['장소'], apply: c['신청'],
     url: c['원문주소'], image: c['이미지'], start: c['송출시작'], end: c['송출종료'],
-    seconds: +c['표시초'] || 15
+    seconds: c['표시초'] === '' || c['표시초'] == null ? 15 : +c['표시초']
   };
 }
 
@@ -302,11 +323,11 @@ function notifyAdmin_(subject, text) {
 function auth_(code) {
   code = String(code || '').trim().toUpperCase();
   if (!code) throw new Error('접속코드를 입력해 주세요');
-  if (code === String(prop_('ADMIN_CODE', '')).toUpperCase()) return { role: 'admin', dept: '', name: '관리자' };
+  if (code === String(prop_('ADMIN_CODE', '')).toUpperCase()) return { role: 'admin', dept: '', name: '관리자', defaultTemplate: APP.DEFAULT_TEMPLATE };
   var hit = null;
   readAll_('dept').forEach(function (d) { if (String(d['접속코드']).toUpperCase() === code) hit = d; });
   if (!hit) throw new Error('접속코드가 맞지 않습니다');
-  return { role: 'dept', dept: hit['부서'], name: hit['부서'], defaultTv: hit['기본TV'], defaultTemplate: hit['기본템플릿'] || '' };
+  return { role: 'dept', dept: hit['부서'], name: hit['부서'], defaultTv: hit['기본TV'], defaultTemplate: hit['기본템플릿'] || APP.DEFAULT_TEMPLATE };
 }
 
 function apiLogin(code) {
@@ -316,7 +337,7 @@ function apiLogin(code) {
 
 function tvsFor_(u) {
   return readAll_('tv').filter(function (t) {
-    return u.role === 'admin' || (u.dept === '시연용' ? t['코드'] === 'DEMO' : t['코드'] !== 'DEMO');
+    return u.role === 'admin' || t['부서'] === u.dept || (u.dept !== '시연용' && (t['부서'] === '공용' || !t['부서']));   // 부서는 자기 TV + 공용 TV
   }).map(function (t) {
     return { code: t['코드'], name: t['이름'], place: t['위치'], dept: t['부서'], lastSeen: t['마지막신호'], state: t['상태'] || '신호 없음' };
   });
@@ -349,7 +370,7 @@ function apiSaveTemplate(code, t) {
                         '기반': t.base || 'navy', '배경': bg, '글자색': t.color || '', '강조색': t.accent || '',
                         '배치': t.layout || 'split', '등록시각': now_(), '바탕색': t.bgColor || '',
                         '영역': t.area ? JSON.stringify(t.area) : '', '포스터영역': t.posterArea ? JSON.stringify(t.posterArea) : '',
-                        'AI판단': t.reason || '' });
+                        'AI판단': t.reason || '', '제목영역': t.titleArea ? JSON.stringify(t.titleArea) : '', '제목색': t.titleColor || '' });
   log_('템플릿', '', u.name + ' 템플릿 추가: ' + t.name, '', '', '완료');
   return templatesFor_(u);
 }
@@ -398,6 +419,107 @@ function apiLog(code) {
   return rows.slice(-80).reverse();
 }
 
+/* 한꺼번에 승인: ids 전체를 각자 정해진 TV로(또는 tvs 로 바꿔서) 송출 */
+function apiApproveMany(code, ids, tvs) {
+  var u = auth_(code), all = readAll_('content'), n = 0;
+  (ids || []).forEach(function (id) {
+    var c = null; all.forEach(function (x) { if (x.ID === id) c = x; });
+    if (!c || !visible_(u, c) || c['상태'] !== APP.STATUS.WAIT) return;
+    update_('content', c._row, { '상태': APP.STATUS.LIVE, '승인시각': now_(), '처리자': u.name,
+                                 '송출시작': c['송출시작'] || today_(), 'TV': tvs || c['TV'] || u.defaultTv || '전체' });
+    n++;
+  });
+  log_('일괄 승인', '', u.name + ' ' + n + '건 한꺼번에 승인' + (tvs ? ' → ' + tvs : ''), '', '', '송출');
+  return apiState(code);
+}
+function apiRejectMany(code, ids) {
+  var u = auth_(code), all = readAll_('content'), n = 0;
+  (ids || []).forEach(function (id) {
+    var c = null; all.forEach(function (x) { if (x.ID === id) c = x; });
+    if (!c || !visible_(u, c) || c['상태'] !== APP.STATUS.WAIT) return;
+    update_('content', c._row, { '상태': APP.STATUS.REJECT, '처리자': u.name, '승인시각': now_() }); n++;
+  });
+  log_('일괄 반려', '', u.name + ' ' + n + '건 반려', '', '', '반려');
+  return apiState(code);
+}
+
+/* ---------- TV 편성 (TV별로 무엇을, 어떤 순서·시간으로) ---------- */
+function canTv_(u, code) {
+  var ok = false;
+  tvsFor_(u).forEach(function (t) { if (String(t.code).toUpperCase() === String(code).toUpperCase()) ok = true; });
+  if (!ok) throw new Error('이 TV를 관리할 권한이 없습니다');
+}
+function apiProgram(code, tv) {
+  var u = auth_(code); canTv_(u, tv); tv = String(tv).toUpperCase();
+  var tmap = templateMap_(), d = today_(), items = [];
+  readAll_('content').forEach(function (c) {
+    if (c['상태'] !== APP.STATUS.LIVE || (c['송출종료'] && c['송출종료'] < d)) return;
+    if (!visible_(u, c) && !tvMatch_(c['TV'], tv)) return;
+    var it = toCard_(c, tmap); it.on = tvMatch_(c['TV'], tv); items.push(it);
+  });
+  return { tv: tv, program: programFor_(tv), items: items };
+}
+/* entries: [{type:'item'|'rest', id, repeat, seconds, from, to, days}], onIds: 이 TV에서 송출할 콘텐츠 ID 목록 */
+function apiSaveProgram(code, tv, entries, onIds) {
+  var u = auth_(code); canTv_(u, tv); tv = String(tv).toUpperCase();
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var sh = sheet_('program');
+    readAll_('program').filter(function (r) { return String(r['TV']).toUpperCase() === tv; })
+      .map(function (r) { return r._row; }).sort(function (a, b) { return b - a; }).forEach(function (row) { sh.deleteRow(row); });
+    (entries || []).forEach(function (e, i) {
+      append_('program', { 'TV': tv, '순서': i + 1, '종류': e.type === 'rest' ? '나머지' : '콘텐츠', '콘텐츠ID': e.id || '',
+                           '반복': Math.max(1, +e.repeat || 1), '표시초': +e.seconds || '', '시작시각': e.from ? "'" + e.from : '',
+                           '끝시각': e.to ? "'" + e.to : '', '요일': e.days || '매일' });
+    });
+    if (onIds) {                                   // 이 TV에서 송출할지(체크) → 콘텐츠의 TV 목록에 넣고 빼기
+      var on = {}; onIds.forEach(function (id) { on[id] = 1; });
+      readAll_('content').forEach(function (c) {
+        if (c['상태'] !== APP.STATUS.LIVE || !visible_(u, c)) return;
+        var list = String(c['TV'] || '').split(/[,\s]+/).filter(String), has = list.some(function (x) { return x.toUpperCase() === tv; });
+        if (on[c.ID] && !has) { list.push(tv); update_('content', c._row, { 'TV': list.join(',') }); }
+        if (!on[c.ID] && has) { update_('content', c._row, { 'TV': list.filter(function (x) { return x.toUpperCase() !== tv; }).join(',') || '없음' }); }
+      });
+    }
+  } finally { lock.releaseLock(); }
+  log_('편성', '', u.name + ' ' + tv + ' 편성 저장 (' + (entries || []).length + '줄)', '', '', '완료');
+  return apiProgram(code, tv);
+}
+
+/* ---------- 부서·TV 관리 (관리자) / 우리 부서 TV (부서) ---------- */
+function apiAdmin(code) {
+  var u = auth_(code);
+  if (u.role !== 'admin') throw new Error('관리자만 볼 수 있습니다');
+  return { depts: readAll_('dept').map(function (d) { return { dept: d['부서'], mail: d['담당메일'], code: d['접속코드'], tv: d['기본TV'] }; }),
+           tvs: tvsFor_(u) };
+}
+function apiSaveDept(code, d) {
+  var u = auth_(code);
+  if (u.role !== 'admin') throw new Error('관리자만 부서를 만들 수 있습니다');
+  var name = String(d.dept || '').trim(); if (!name) throw new Error('부서 이름을 입력해 주세요');
+  var hit = null; readAll_('dept').forEach(function (x) { if (x['부서'] === name) hit = x; });
+  if (hit) update_('dept', hit._row, { '담당메일': d.mail || hit['담당메일'], '기본TV': d.tv || hit['기본TV'], '접속코드': d.newCode ? newDeptCode_() : hit['접속코드'] });
+  else append_('dept', { '부서': name, '담당메일': d.mail || '', '접속코드': newDeptCode_(), '자동승인': 'N', '기본TV': d.tv || '', '기본템플릿': APP.DEFAULT_TEMPLATE });
+  log_('부서 관리', '', (hit ? '수정: ' : '추가: ') + name + (d.newCode ? ' (접속코드 새로 발급)' : ''), '', '', '완료');
+  return apiAdmin(code);
+}
+function newDeptCode_() {
+  var used = {}; readAll_('dept').forEach(function (x) { used[String(x['접속코드']).toUpperCase()] = 1; });
+  var c; do { c = randomCode_(6); } while (used[c] || c === String(prop_('ADMIN_CODE', '')).toUpperCase());
+  return c;
+}
+function apiSaveTv(code, t) {
+  var u = auth_(code), c = String(t.code || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  if (!c) throw new Error('TV 코드(영문·숫자)를 입력해 주세요');
+  var dept = u.role === 'admin' ? (t.dept || '공용') : u.dept, hit = null;
+  readAll_('tv').forEach(function (x) { if (String(x['코드']).toUpperCase() === c) hit = x; });
+  if (hit && u.role !== 'admin' && hit['부서'] !== u.dept) throw new Error('다른 부서가 쓰는 TV 코드입니다');
+  if (hit) update_('tv', hit._row, { '이름': t.name || hit['이름'], '위치': t.place || hit['위치'], '부서': dept });
+  else append_('tv', { '코드': c, '이름': t.name || c, '위치': t.place || '', '부서': dept, '상태': '신호 없음' });
+  log_('TV 관리', '', u.name + (hit ? ' 수정: ' : ' 추가: ') + c, '', '', '완료');
+  return tvsFor_(u);
+}
+
 /* 승인(수정 포함): fields 가 있으면 고친 내용으로 저장 */
 function apiApprove(code, id, fields) {
   var u = auth_(code), c = findContent_(id);
@@ -442,7 +564,7 @@ function apiRestore(code, id) {
 
 function fieldsToRow_(f) {
   var map = { title: '제목', period: '기간표시', target: '대상', place: '장소', apply: '신청',
-              start: '송출시작', end: '송출종료', tvs: 'TV', seconds: '표시초', badge: '분류', template: '템플릿' };
+              start: '송출시작', end: '송출종료', tvs: 'TV', seconds: '표시초', badge: '분류', template: '템플릿', image: '이미지' };
   var o = {};
   Object.keys(map).forEach(function (k) { if (f[k] != null) o[map[k]] = f[k]; });
   if (f.lines) { o['핵심1'] = f.lines[0] || ''; o['핵심2'] = f.lines[1] || ''; o['핵심3'] = f.lines[2] || ''; }

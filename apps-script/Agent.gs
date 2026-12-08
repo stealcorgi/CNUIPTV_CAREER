@@ -6,7 +6,7 @@
  *   모든 단계는 '로그' 탭에 시간·토큰과 함께 남는다(설명서의 활용과정·검증 근거).
  */
 
-var PROMPT_VERSION = 'v1.3';   // v1.1: 본문 이미지까지 읽기, 확인필요 항목 한글 표시 / v1.2: 게시판 자동 확인(목록 추출 프롬프트 ②) / v1.3: 확인 시각·기간 지정, 템플릿 파일 읽기(프롬프트 ④)
+var PROMPT_VERSION = 'v1.4';   // v1.1: 본문 이미지까지 읽기, 확인필요 항목 한글 표시 / v1.2: 게시판 자동 확인(목록 추출 프롬프트 ②) / v1.3: 확인 시각·기간 지정, 템플릿 파일 읽기(프롬프트 ④) / v1.4: 제목 칸(title_area), PPT·영상 송출
 var GEMINI_MODEL = 'gemini-3.5-flash';   // 2026-12-08 확인: 2.5-flash 는 신규 사용자 사용 불가(404)
 
 /* ---------- 프롬프트 ① 판단·추출 ---------- */
@@ -218,6 +218,13 @@ function savePoster_(blob, title) {
 /* payload: { files:[{name,mime,data(base64)}], url, text } */
 function apiUpload(code, payload) {
   var u = auth_(code);
+  var url = String(payload.url || '').trim();
+  var yt = url.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{11})/);
+  if (yt) return addVideo_(u, { youtube: yt[1] }, url, payload.text);
+  if (/\.(mp4|webm)(\?|$)/i.test(url)) return addVideo_(u, { video: url }, url, payload.text);
+  var gs = url.match(/docs\.google\.com\/presentation\/d\/([\w-]+)/);
+  var ppt = (payload.files || []).filter(function (f) { return /\.(pptx?|ppsx?)$/i.test(f.name) || /presentation|powerpoint/i.test(f.mime); })[0];
+  if (ppt || gs) return addSlides_(u, ppt ? Utilities.newBlob(Utilities.base64Decode(ppt.data), ppt.mime, ppt.name) : null, gs ? gs[1] : '', payload.text);
   var files = (payload.files || []).map(function (f) {
     return Utilities.newBlob(Utilities.base64Decode(f.data), f.mime, f.name);
   });
@@ -630,7 +637,9 @@ var TEMPLATE_PROMPT = [
   '4) text_color: text_area 바탕 위에서 또렷하게 읽히는 글자색. accent: 디자인의 대표 강조색(분류 띠·점·항목명에 씀).',
   '   accent 는 text_area 바탕과 충분히 대비되게 고른다.',
   '5) base: text_area 바탕이 어두우면 "dark", 밝으면 "light".',
-  '6) name: 디자인을 설명하는 10자 이내 한국어 이름. reason: 무엇을 보고 이렇게 정했는지 2문장 이내.'
+  '6) title_area: 템플릿에 제목을 쓰라고 만든 띠·칸(예: 위쪽 흰 띠)이 따로 있으면 그 칸, 없으면 w=0. title_color: 그 칸 위 제목 글자색.',
+  '   title_area 는 로고·배지와 겹치지 않게 하고, text_area 와 겹치지 않게 한다.',
+  '7) name: 디자인을 설명하는 10자 이내 한국어 이름. reason: 무엇을 보고 이렇게 정했는지 2문장 이내.'
 ].join('\n');
 
 var AREA_ = { type: 'OBJECT', properties: { x: { type: 'NUMBER' }, y: { type: 'NUMBER' }, w: { type: 'NUMBER' }, h: { type: 'NUMBER' } }, required: ['x', 'y', 'w', 'h'] };
@@ -638,8 +647,8 @@ var TEMPLATE_SCHEMA = {
   type: 'OBJECT',
   properties: { kind: { type: 'STRING', enum: ['frame', 'sample'] }, name: { type: 'STRING' }, base: { type: 'STRING', enum: ['dark', 'light'] },
                 bg_color: { type: 'STRING' }, text_color: { type: 'STRING' }, accent: { type: 'STRING' },
-                text_area: AREA_, poster_area: AREA_, reason: { type: 'STRING' } },
-  required: ['kind', 'name', 'base', 'bg_color', 'text_color', 'accent', 'text_area', 'poster_area', 'reason']
+                text_area: AREA_, poster_area: AREA_, title_area: AREA_, title_color: { type: 'STRING' }, reason: { type: 'STRING' } },
+  required: ['kind', 'name', 'base', 'bg_color', 'text_color', 'accent', 'text_area', 'poster_area', 'title_area', 'title_color', 'reason']
 };
 
 /* 그림·PDF·PPT 파일 → 그림 한 장(PDF·PPT 는 첫 장) → AI가 글자·포스터 자리와 색을 정해 템플릿 초안으로 돌려준다(저장은 사람이 확인 후) */
@@ -664,7 +673,8 @@ function apiReadTemplate(code, file) {
   var out = { name: String(a.name || '내 템플릿').slice(0, 20), kind: a.kind, base: a.base === 'light' ? 'light' : 'navy',
               color: hex(a.text_color, a.base === 'light' ? '#14213d' : '#ffffff'), accent: hex(a.accent, '#ffd54a'),
               bgColor: a.kind === 'sample' ? hex(a.bg_color, '') : '', area: box(a.text_area), posterArea: box(a.poster_area),
-              layout: 'custom', reason: a.reason || '', bgId: '' };
+              layout: 'custom', reason: a.reason || '', bgId: '',
+              titleArea: box(a.title_area), titleColor: hex(a.title_color, '') };
   if (!out.area) out.area = { x: 53, y: 6, w: 44, h: 88 };
   if (a.kind === 'frame') out.bgId = savePoster_(img, '템플릿_' + out.name);
   log_('템플릿 읽기', '', u.name + ' ' + file.name + ' → ' + a.kind + ' / 글자칸 ' + JSON.stringify(out.area), Date.now() - t0, r.tokens, '완료');
@@ -685,4 +695,59 @@ function firstPageImage_(blob) {
     }
     throw new Error('파일 첫 장을 그림으로 바꾸지 못했어요. 그림(PNG·JPG)으로 저장해서 올려 주세요.');
   } finally { f.setTrashed(true); }
+}
+
+
+/* ================= 송출 방식 ② PPT 슬라이드 ③ 영상 ================= */
+
+/* PPT(또는 구글 슬라이드 주소) → 장마다 그림으로 저장 → 첫 장을 AI가 읽어 제목·기간을 채운 초안 */
+function addSlides_(u, blob, slidesId, text) {
+  var t0 = Date.now(), made = '';
+  if (blob) {
+    var f = Drive.Files.create({ name: APP.PREFIX + '변환_' + blob.getName(), mimeType: 'application/vnd.google-apps.presentation',
+                                 parents: [prop_('POSTER_FOLDER_ID')] }, blob);
+    slidesId = made = f.id;
+  }
+  try {
+    var pres = Slides.Presentations.get(slidesId, { fields: 'slides.objectId' }), ids = [];
+    (pres.slides || []).slice(0, 30).forEach(function (sl, i) {
+      var th = Slides.Presentations.Pages.getThumbnail(slidesId, sl.objectId,
+                 { 'thumbnailProperties.thumbnailSize': 'LARGE', 'thumbnailProperties.mimeType': 'PNG' });
+      var img = UrlFetchApp.fetch(th.contentUrl).getBlob().setName('slide' + (i + 1) + '.png');
+      ids.push(savePoster_(img, (blob ? blob.getName() : '슬라이드') + '_' + (i + 1)));
+    });
+  } finally { if (made) DriveApp.getFileById(made).setTrashed(true); }
+  if (!ids.length) throw new Error('슬라이드를 읽지 못했어요');
+  var first = DriveApp.getFileById(ids[0]).getBlob();
+  var card = analyze_({ source: '콘솔 올리기 (PPT ' + ids.length + '장)', dept: u.dept || '진로취업', by: u.name, files: [first],
+                        body: (text || '') + '\n(PPT 슬라이드 ' + ids.length + '장 중 첫 장)', title: blob ? blob.getName().replace(/\.\w+$/, '') : '',
+                        tvs: u.defaultTv || '', template: u.defaultTemplate || '' });
+  var c = findContent_(card.id);
+  var st = c['상태'] === APP.STATUS.SKIP && /개인정보/.test(c['판단이유']) ? c['상태'] : APP.STATUS.WAIT;   // 직접 만든 PPT는 개인정보가 아니면 승인대기로
+  update_('content', c._row, { '형식': '슬라이드', '미디어': JSON.stringify({ slides: ids }), '이미지': ids[0], '표시초': 10, '상태': st,
+                               '분류': c['분류'] || 'PPT' });
+  log_('PPT 변환', card.id, ids.length + '장 → 그림 저장', Date.now() - t0, '', st);
+  card = toCard_(findContent_(card.id)); card.steps = (card.steps || []).concat([{ name: 'PPT 변환', msg: ids.length + '장을 TV 화면용 그림으로', ms: Date.now() - t0 }]);
+  return card;
+}
+
+/* 영상: 유튜브 주소(또는 mp4 주소) → 바로 초안. 제목은 유튜브에서 가져오고, 송출 시간은 영상 길이만큼 */
+function addVideo_(u, media, url, text) {
+  var title = '';
+  if (media.youtube) {
+    try { title = JSON.parse(UrlFetchApp.fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + media.youtube),
+                                               { muteHttpExceptions: true }).getContentText()).title || ''; } catch (e) {}
+  }
+  var id = 'C' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss') + randomCode_(3);
+  append_('content', { 'ID': id, '상태': APP.STATUS.WAIT, '출처': '콘솔 올리기 (영상)', '부서': u.dept || '진로취업', '원문주소': url,
+                       '분류': '영상', '제목': (text && text.length < 40 ? text : '') || title || '홍보 영상', '송출시작': today_(),
+                       '송출종료': addDays_(today_(), 14), 'TV': u.defaultTv || '', '표시초': 0, '적합': 'Y',
+                       '판단이유': '영상은 사람이 올린 홍보물이라 AI 판단 없이 승인대기로', '확인필요': '송출 끝(14일로 임시)',
+                       '등록시각': now_(), '수정횟수': 0, '프롬프트버전': PROMPT_VERSION, '형식': '영상', '미디어': JSON.stringify(media),
+                       '템플릿': u.defaultTemplate || '' });
+  log_('영상 등록', id, title || url, '', '', '승인대기');
+  var card = toCard_(findContent_(id));
+  card.steps = [{ name: '읽기', msg: media.youtube ? '유튜브 영상 「' + (title || media.youtube) + '」' : '영상 파일 주소', ms: 0 },
+                { name: '초안 저장', msg: '승인대기로 등록 (영상 길이만큼 재생, 소리는 TV 설정에 따름)', ms: 0 }];
+  return card;
 }

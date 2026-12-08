@@ -14,5 +14,19 @@
     "https://www.googleapis.com/auth/script.send_mail",
     "https://mail.google.com/",
     "https://www.googleapis.com/auth/userinfo.email"
-  ]
+  ],
+  "dependencies": {
+    "enabledAdvancedServices": [
+      {
+        "userSymbol": "Drive",
+        "serviceId": "drive",
+        "version": "v3"
+      },
+      {
+        "userSymbol": "Slides",
+        "serviceId": "slides",
+        "version": "v1"
+      }
+    ]
+  }
 }
