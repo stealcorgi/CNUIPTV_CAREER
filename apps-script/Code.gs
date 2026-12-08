@@ -60,7 +60,7 @@ function setup() {
   ['ADMIN_CODE', 'COLLECT_TOKEN'].forEach(function (k) {
     if (!p.getProperty(k)) p.setProperty(k, k === 'ADMIN_CODE' ? randomCode_(8) : Utilities.getUuid());
   });
-  if (!p.getProperty('GEMINI_MODEL')) p.setProperty('GEMINI_MODEL', 'gemini-2.5-flash');
+  p.deleteProperty('GEMINI_MODEL');                  // 모델은 Agent.gs 의 GEMINI_MODEL 로 관리 (바꿀 때만 MODEL_OVERRIDE 속성)
 
   seed_(ss);
   installTriggers_();

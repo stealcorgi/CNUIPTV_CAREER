@@ -7,6 +7,7 @@
  */
 
 var PROMPT_VERSION = 'v1';
+var GEMINI_MODEL = 'gemini-3.5-flash';   // 2026-12-08 확인: 2.5-flash 는 신규 사용자 사용 불가(404)
 
 /* ---------- 프롬프트 ① 판단·추출 ---------- */
 var EXTRACT_PROMPT = [
@@ -79,7 +80,7 @@ var COMMAND_TOOLS = [{
 function gemini_(parts, opt) {
   var key = prop_('GEMINI_API_KEY');
   if (!key) throw new Error('Gemini 키가 없습니다. 스크립트 속성 GEMINI_API_KEY 를 입력해 주세요.');
-  var model = prop_('GEMINI_MODEL', 'gemini-2.5-flash');
+  var model = prop_('MODEL_OVERRIDE', GEMINI_MODEL);
   var body = { contents: [{ role: 'user', parts: parts }], generationConfig: { temperature: 0 } };
   if (opt.system) body.systemInstruction = { parts: [{ text: opt.system }] };
   if (opt.schema) { body.generationConfig.responseMimeType = 'application/json'; body.generationConfig.responseSchema = opt.schema; }
