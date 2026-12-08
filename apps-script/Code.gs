@@ -28,9 +28,7 @@ var APP = {
   },
   TAB_NAMES: { content: '콘텐츠', tv: 'TV', dept: '부서', log: '로그', eval: '평가', source: '수집원', template: '템플릿', program: '편성' },
   // 기본 템플릿 = 부서가 준 디자인 11종 (그림은 GitHub Pages docs/templates/, 글자 자리는 AI가 읽어 slide.js 에 저장)
-  BUILTIN_TEMPLATES: [['cnu_notice', 'CNU NOTICE'], ['cnu_news', 'CNU NEWS'], ['spring1', '봄 꽃'], ['spring2', '봄 들판'],
-                      ['summer1', '여름 바다'], ['summer2', '여름 잎'], ['autumn1', '가을 단풍'], ['autumn2', '가을 낙엽'],
-                      ['winter1', '겨울 리본'], ['winter2', '겨울 밤'], ['winter3', '겨울 성탄']],
+  BUILTIN_TEMPLATES: [['cnu_notice', 'CNU NOTICE'], ['cnu_news', 'CNU NEWS'], ['autumn_card', '가을 엽서'], ['flower_letter', '꽃과 편지'], ['leaves', '낙엽 한아름'], ['field', '싱그러운 들판'], ['summer_flower', '여름꽃'], ['summer_sea', '여름바다'], ['christmas', '크리스마스'], ['holiday', '홀리데이'], ['students', '학생들']],
   DEFAULT_TEMPLATE: 'cnu_notice',
   STATUS: { WAIT: '승인대기', LIVE: '송출중', REJECT: '반려', END: '종료', SKIP: 'AI제외', STOP: '중지' },
   OFFLINE_MIN: 15
