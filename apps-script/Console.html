@@ -615,7 +615,9 @@ function editor(c, open) {
     '<div class="grid" style="margin-top:8px"><div><div class="preview"></div>' +
       '<div class="txs">' + txRow('제목', 't', c.style) + txRow('내용', 'b', c.style) +
         '<div class="qrl"><b>QR</b><input type="url" data-k="qr" value="' + esc(c.qr || c.url || '') + '" placeholder="QR코드 연결 주소 https://" title="업체 채용 공고처럼 다른 곳(기업 홈페이지 등)으로 보내려면 바꾸세요">' +
-        (c.url ? '<button type="button" data-a="qrreset">원문 주소로</button>' : '') + '</div></div></div>' +
+        (c.url ? '<button type="button" data-a="qrreset">원문 주소로</button>' : '') + '</div></div>' +
+      '<div class="sendrow"><b>송출 TV</b><div class="tvs">' + tvBoxes + '</div>' +
+        '<b>송출시간</b><input type="number" data-k="seconds" min="0" max="600" value="' + esc(c.seconds) + '"><span>초' + (c.kind === '영상' ? ' (0 = 영상 끝까지)' : c.kind === '슬라이드' ? ' (한 장당)' : '') + '</span></div></div>' +
     '<div class="f">' +
       '<label>제목</label><input type="text" data-k="title" value="' + esc(c.title) + '">' +
       '<label>핵심 내용 (줄마다 하나, 최대 3줄)</label><textarea data-k="lines">' + esc((c.lines || []).join('\n')) + '</textarea>' +
@@ -624,8 +626,6 @@ function editor(c, open) {
       '<div><label>장소</label><input type="text" data-k="place" value="' + esc(c.place) + '"></div></div>' +
       '<div class="row"><div><label>송출 시작</label><input type="date" data-k="start" value="' + esc(c.start) + '"></div>' +
       '<div><label>송출 끝</label><input type="date" data-k="end" value="' + esc(c.end) + '"></div></div>' +
-      '<div class="sendrow"><b>송출 TV</b><div class="tvs">' + tvBoxes + '</div>' +
-        '<b>송출시간</b><input type="number" data-k="seconds" min="0" max="600" value="' + esc(c.seconds) + '"><span>초' + (c.kind === '영상' ? ' (0 = 영상 끝까지)' : c.kind === '슬라이드' ? ' (한 장당)' : '') + '</span></div>' +
       '<label>템플릿 (화면 디자인)</label><select class="sel" data-tsel>' + TEMPLATES.map(function (t) {
         var on = (c.templateId || USER.defaultTemplate || 'cnu_notice') === t.id;
         return '<option value="' + esc(t.id) + '"' + (on ? ' selected' : '') + '>' + esc(t.name) + '</option>';
