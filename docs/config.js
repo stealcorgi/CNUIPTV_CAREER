@@ -4,7 +4,7 @@
  * DEFAULT_SECONDS: 한 장을 보여 주는 기본 시간(초).
  */
 window.PLAYER_CONFIG = {
-  API_URL: '',
+  API_URL: 'https://script.google.com/macros/s/AKfycbyZdUjvdrX_js2EgvThemoi4jEVYVq8ZbFcoxUxRbHZwyQxYuKSJQTi3vzGMJWK4mYiRw/exec',
   REFRESH_MINUTES: 2,
   DEFAULT_SECONDS: 15
 };
