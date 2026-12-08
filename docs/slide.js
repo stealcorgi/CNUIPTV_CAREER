@@ -224,12 +224,14 @@
     box.appendChild(b); sl.appendChild(box);
   }
   /* 직접 넣은 태그: 하나씩 정한 자리(%)에 */
+  /* 태그 글자: '#' 빼고 6자까지 */
+  function tagText(t) { t = String(t || '').trim(); return t.charAt(0) === '#' ? t.slice(0, 7) : t.slice(0, 6); }
   function customTags(sl, th) {
     (th.tags || []).forEach(function (g) {
       var d = document.createElement('div'), h = 10.8 * g.h;
-      var txt = String(g.text).slice(0, 6), w = 19.2 * g.w, fs = Math.min(72, h * 0.55, w / (Math.max(txt.length, 2) + 1.3));
+      var txt = tagText(g.text), w = 19.2 * g.w, fs = Math.min(64, h * 0.5, w / (Math.max(txt.length, 2) * 1.05 + 1.6));
       d.className = 'sl-ctag'; d.textContent = txt;
-      d.style.cssText = 'left:' + 19.2 * g.x + 'px;top:' + 10.8 * g.y + 'px;width:' + w + 'px;height:' + h + 'px;padding:0 ' + fs * 0.5 + 'px;font-size:' + Math.max(10, fs) + 'px';
+      d.style.cssText = 'left:' + 19.2 * g.x + 'px;top:' + 10.8 * g.y + 'px;width:' + w + 'px;height:' + h + 'px;padding:0 ' + fs * 0.35 + 'px;font-size:' + Math.max(10, fs) + 'px';
       sl.appendChild(d);
     });
   }

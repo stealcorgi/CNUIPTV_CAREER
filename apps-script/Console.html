@@ -888,11 +888,11 @@ function tuneOpts() {
 function tuneTagList() {
   $('uTagAdd').style.display = TUNE.tags.length >= 3 ? 'none' : '';
   $('uTags').innerHTML = TUNE.tags.map(function (g, i) {
-    return '<div class="tune-tag"><b style="background:' + TAGC + '"></b><span>태그' + (i + 1) + '</span><input type="text" maxlength="6" placeholder="6글자까지 (예: #진로취업)" value="' + esc(g.text) + '" data-i="' + i + '">' +
+    return '<div class="tune-tag"><b style="background:' + TAGC + '"></b><span>태그' + (i + 1) + '</span><input type="text" maxlength="7" placeholder="6글자까지 (예: #진로취업센터)" value="' + esc(g.text) + '" data-i="' + i + '">' +
       '<button class="danger" data-i="' + i + '">삭제</button></div>';
   }).join('');
   $('uTags').querySelectorAll('input').forEach(function (inp) {
-    inp.oninput = function () { TUNE.tags[+inp.dataset.i].text = inp.value; clearTimeout(inp._t); inp._t = setTimeout(function () { tuneRender(); tuneBoxes(); }, 300); };
+    inp.oninput = function () { var v = inp.value, lim = v.charAt(0) === '#' ? 7 : 6; if (v.length > lim) inp.value = v = v.slice(0, lim); TUNE.tags[+inp.dataset.i].text = v; clearTimeout(inp._t); inp._t = setTimeout(function () { tuneRender(); tuneBoxes(); }, 300); };
   });
   $('uTags').querySelectorAll('button').forEach(function (b) { b.onclick = function () { TUNE.tags.splice(+b.dataset.i, 1); tuneTagList(); tuneRender(); tuneBoxes(); }; });
 }

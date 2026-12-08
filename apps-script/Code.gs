@@ -272,7 +272,7 @@ function templateMap_() {
 /* 직접 넣은 태그(최대 3개, 글자 6자)와 끈 요소 정리 */
 function tagsJson_(a) {
   var l = (a || []).filter(function (g) { return g && String(g.text || '').trim() && +g.w > 0; }).slice(0, 3).map(function (g) {
-    return { text: String(g.text).trim().slice(0, 6), x: +g.x || 0, y: +g.y || 0, w: +g.w, h: +g.h || 6 };
+    return { text: (function (t) { return t.charAt(0) === '#' ? t.slice(0, 7) : t.slice(0, 6); })(String(g.text).trim()), x: +g.x || 0, y: +g.y || 0, w: +g.w, h: +g.h || 6 };
   });
   return l.length ? JSON.stringify(l) : '';
 }
