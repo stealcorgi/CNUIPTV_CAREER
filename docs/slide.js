@@ -123,7 +123,7 @@
       catch (e) { qr = ''; }
     }
     return (th.custom ? '<div class="sl-custom" style="background-image:url(\'' + esc(th.custom) + '\')"></div>' : '') +
-      (img && !th.custom ? '<div class="sl-bg" style="background-image:url(\'' + esc(img) + '\')"></div>' : '') +
+      (img && !th.custom && !th.area ? '<div class="sl-bg" style="background-image:url(\'' + esc(img) + '\')"></div>' : '') +
       (img ? '<div class="sl-poster"><img src="' + esc(img) + '" alt=""></div>' : '') +
       '<div class="sl-panel">' +
         (badges ? '<div class="sl-badges">' + badges + '</div>' : '') +
@@ -141,7 +141,7 @@
     var k = Math.max(.55, Math.min(1.25, a.w / 840, a.h / 960));
     if (!hasImg) k = Math.max(.55, Math.min(1.25, a.w / 1100, a.h / 960));
     panel.style.cssText = 'left:' + a.x + 'px;top:' + a.y + 'px;right:auto;bottom:auto;width:' + (a.w / k) + 'px;height:' + (a.h / k) +
-                          'px;transform:scale(' + k + ');transform-origin:0 0';
+                          'px;box-sizing:border-box;transform:scale(' + k + ');transform-origin:0 0';
     if (poster) {
       var p = th.posterArea ? px(th.posterArea) : null;
       if (!p) {                                   // 포스터 자리를 안 정했으면 글자 칸 반대쪽 빈 곳
