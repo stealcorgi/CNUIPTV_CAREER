@@ -4,7 +4,7 @@
  *     image: 구글 드라이브 파일 ID 또는 이미지 주소. 없으면 글자 카드로 그린다.
  *     template: 기본 템플릿 이름(Slide.BUILTIN 의 키) 또는 부서가 만든 템플릿 객체
  *               { name, bg(배경 이미지: 드라이브 ID/주소), bgColor(바탕색), color(글자색), accent(강조색), layout('split'|'poster'|'custom'),
- *                 area / posterArea: {x,y,w,h} 화면 대비 % — 올린 템플릿 파일을 AI가 읽어 글자·포스터 자리를 정한 값 }
+ *                 area / posterArea / titleArea / qrArea: {x,y,w,h} 화면 대비 % — 올린 템플릿 파일을 AI가 읽어 글자·포스터 자리를 정한 값 }
  * qr.js 를 먼저 불러야 QR이 나온다(없으면 QR 자리를 비움). */
 (function (root) {
   'use strict';
@@ -121,6 +121,7 @@
       if (t.area && t.area.w > 0) o.area = t.area;
       if (t.posterArea && t.posterArea.w > 0) o.posterArea = t.posterArea;
       if (t.titleArea && t.titleArea.w > 0) { o.titleArea = t.titleArea; o.titleColor = t.titleColor || o.color; }
+      if (t.qrArea && t.qrArea.w > 0) o.qrArea = t.qrArea;
       o.custom = imageUrl(t.bg);
       o.soft = isLight(o.color) ? false : true;
       if (o.custom) o.card = 'transparent';
@@ -171,6 +172,17 @@
     if (t) { box.appendChild(t); t.style.fontSize = Math.max(34, Math.min(72, h * 0.42)) + 'px'; }
     sl.appendChild(box);
     if (b && !b.children.length) b.remove();
+  }
+
+  /* QR을 글자 칸 밖, 정한 자리(%)로 옮긴다. 정사각형: 가로 % 기준 */
+  function placeQr(sl, th) {
+    var a = th.qrArea, q = sl.querySelector('.sl-qr .q'); if (!q) return;
+    var s = 19.2 * a.w, box = document.createElement('div');
+    box.className = 'sl-qbox';
+    box.style.cssText = 'position:absolute;z-index:3;left:' + 19.2 * a.x + 'px;top:' + 10.8 * a.y + 'px;width:' + s + 'px;height:' + s + 'px';
+    q.style.cssText = 'width:100%;height:100%;box-sizing:border-box';
+    box.appendChild(q); sl.appendChild(box);
+    var old = sl.querySelector('.sl-qr'); if (old) old.remove();
   }
 
   function place(sl, th, hasImg) {
@@ -239,6 +251,7 @@
     box.appendChild(sl);
     if (th.area) place(sl, th, hasImg);
     if (th.titleArea) placeTitle(sl, th);
+    if (th.qrArea) placeQr(sl, th);
     fit(box, sl);
     if (!box.__slResize) {
       box.__slResize = true;

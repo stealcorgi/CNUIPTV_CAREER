@@ -21,7 +21,7 @@ var APP = {
     tv:      ['코드', '이름', '위치', '부서', '마지막신호', '상태', '알림보냄', '플레이어버전'],
     dept:    ['부서', '담당메일', '접속코드', '자동승인', '기본TV', '기본템플릿'],
     source:  ['ID', '부서', '이름', '주소', '방식', 'TV', '상태', '본글목록', '마지막확인', '마지막결과', '연속실패', '등록시각', '확인시각', '요일', '최근일수'],
-    template:['ID', '이름', '부서', '기반', '배경', '글자색', '강조색', '배치', '등록시각', '영역', '포스터영역', '바탕색', 'AI판단', '제목영역', '제목색'],
+    template:['ID', '이름', '부서', '기반', '배경', '글자색', '강조색', '배치', '등록시각', '영역', '포스터영역', '바탕색', 'AI판단', '제목영역', '제목색', 'QR영역'],
     program: ['TV', '순서', '종류', '콘텐츠ID', '반복', '표시초', '시작시각', '끝시각', '요일'],
     log:     ['시각', '단계', '콘텐츠ID', '내용', '소요ms', '토큰수', '결과'],
     eval:    ['평가ID', '원문주소', '정답_적합', '정답_제목', '정답_종료일', '버전', 'AI_적합', 'AI_제목', 'AI_종료일', '적합일치', '종료일일치', '실행회차', '시각']
@@ -261,7 +261,7 @@ function templateMap_() {
     m[t.ID] = { id: t.ID, name: t['이름'], dept: t['부서'], base: t['기반'] || 'navy', bg: t['배경'],
                 color: t['글자색'], accent: t['강조색'], layout: t['배치'] || 'split', bgColor: t['바탕색'] || '',
                 area: parseJson_(t['영역']), posterArea: parseJson_(t['포스터영역']),
-                titleArea: parseJson_(t['제목영역']), titleColor: t['제목색'] || '' };
+                titleArea: parseJson_(t['제목영역']), titleColor: t['제목색'] || '', qrArea: parseJson_(t['QR영역']) };
   });
   return m;
 }
@@ -324,7 +324,7 @@ function notifyAdmin_(subject, text) {
 function auth_(code) {
   code = String(code || '').trim().toUpperCase();
   if (!code) throw new Error('접속코드를 입력해 주세요');
-  if (code === String(prop_('ADMIN_CODE', '')).toUpperCase()) return { role: 'admin', dept: '', name: '관리자', defaultTemplate: APP.DEFAULT_TEMPLATE };
+  if (code === String(prop_('ADMIN_CODE', '')).toUpperCase()) return { role: 'admin', dept: '', name: '관리자', defaultTemplate: prop_('ADMIN_TEMPLATE', APP.DEFAULT_TEMPLATE) };
   var hit = null;
   readAll_('dept').forEach(function (d) { if (String(d['접속코드']).toUpperCase() === code) hit = d; });
   if (!hit) throw new Error('접속코드가 맞지 않습니다');
@@ -366,13 +366,31 @@ function apiSaveTemplate(code, t) {
     if (!/^image\//.test(blob.getContentType())) throw new Error('배경은 그림 파일(JPG·PNG)만 됩니다');
     bg = savePoster_(blob, '템플릿_' + t.name);
   }
+  tplHead_();
   var id = 'T' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss');
   append_('template', { 'ID': id, '이름': String(t.name).trim().slice(0, 20), '부서': u.role === 'admin' ? (t.dept || '전체') : u.dept,
                         '기반': t.base || 'navy', '배경': bg, '글자색': t.color || '', '강조색': t.accent || '',
                         '배치': t.layout || 'split', '등록시각': now_(), '바탕색': t.bgColor || '',
                         '영역': t.area ? JSON.stringify(t.area) : '', '포스터영역': t.posterArea ? JSON.stringify(t.posterArea) : '',
-                        'AI판단': t.reason || '', '제목영역': t.titleArea ? JSON.stringify(t.titleArea) : '', '제목색': t.titleColor || '' });
+                        'AI판단': t.reason || '', '제목영역': t.titleArea ? JSON.stringify(t.titleArea) : '', '제목색': t.titleColor || '',
+                        'QR영역': t.qrArea ? JSON.stringify(t.qrArea) : '' });
   log_('템플릿', '', u.name + ' 템플릿 추가: ' + t.name, '', '', '완료');
+  return templatesFor_(u);
+}
+
+/* 템플릿 시트 머리줄에 새 열(QR영역 등)이 없으면 채운다 */
+function tplHead_() { var h = APP.TABS.template; sheet_('template').getRange(1, 1, 1, h.length).setValues([h]); }
+
+/* 세부조정: 글자 칸·포스터·제목·QR 자리 바꾸기 (값은 화면 대비 %) */
+function apiUpdateTemplate(code, id, a) {
+  var u = auth_(code), hit = null;
+  readAll_('template').forEach(function (t) { if (t.ID === id) hit = t; });
+  if (!hit || (u.role !== 'admin' && hit['부서'] !== u.dept)) throw new Error('고칠 수 없는 템플릿입니다');
+  function js(v) { return v && v.w > 0 ? JSON.stringify(v) : ''; }
+  tplHead_();
+  update_('template', hit._row, { '배치': 'custom', '영역': js(a.area), '포스터영역': js(a.posterArea), '제목영역': js(a.titleArea),
+                                  '제목색': a.titleColor || hit['제목색'] || '', 'QR영역': js(a.qrArea) });
+  log_('템플릿', '', u.name + ' 템플릿 자리 조정: ' + hit['이름'], '', '', '완료');
   return templatesFor_(u);
 }
 
@@ -387,7 +405,7 @@ function apiDeleteTemplate(code, id) {
 /* 부서 기본 템플릿 바꾸기 */
 function apiSetDefaultTemplate(code, id) {
   var u = auth_(code);
-  if (u.role !== 'dept') throw new Error('부서 접속코드로 들어와야 바꿀 수 있습니다');
+  if (u.role === 'admin') { PropertiesService.getScriptProperties().setProperty('ADMIN_TEMPLATE', id); return true; }
   readAll_('dept').forEach(function (d) { if (d['부서'] === u.dept) update_('dept', d._row, { '기본템플릿': id }); });
   return true;
 }

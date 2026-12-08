@@ -121,7 +121,21 @@
   .panel .foot b { display:block; font-size:17px; margin-bottom:6px; }
   .panel .foot li { font-size:15px; line-height:1.75; }
   .panel .foot ul { margin:0; padding-left:20px; }
-  nav button.home { flex:none; min-width:0; font-size:16px; }
+  nav button.gohome { flex:none; min-width:0; font-size:16px; text-align:center; }
+  .tgal .t { cursor:pointer; transition:border-color .15s, box-shadow .15s; position:relative; }
+  .tgal .t:hover { box-shadow:0 6px 18px rgba(15,140,126,.15); }
+  .tgal .t .use { position:absolute; right:10px; bottom:12px; background:var(--blue); color:#fff; font-size:12px; font-weight:700; padding:3px 10px; border-radius:12px; z-index:2; }
+  .tgal .t .acts { display:flex; gap:6px; margin-top:4px; }
+  .mk { border:2px dashed #b9c6dd; border-radius:12px; padding:14px; background:#fff; margin-bottom:14px; }
+  .mk h3 { margin:0 0 4px; font-size:17px; }
+  .tune-wrap { position:relative; }
+  .tune-ov { position:absolute; inset:0; }
+  .tune-ov .bx { position:absolute; border:3px dashed; border-radius:6px; cursor:move; box-sizing:border-box; touch-action:none; }
+  .tune-ov .bx span { position:absolute; left:-3px; top:-26px; color:#fff; font-size:12px; font-weight:700; padding:2px 8px; border-radius:6px 6px 0 0; white-space:nowrap; }
+  .tune-ov .bx i { position:absolute; right:-8px; bottom:-8px; width:16px; height:16px; border-radius:50%; background:#fff; border:3px solid; cursor:nwse-resize; }
+  .tune-ov .bx.off { display:none; }
+  .tune-key label { display:inline-flex; align-items:center; gap:6px; margin:4px 14px 4px 0; font-size:15px; }
+  .tune-key b { display:inline-block; width:14px; height:14px; border-radius:3px; }
   .subnav { display:flex; gap:6px; margin:-6px 0 14px; flex-wrap:wrap; }
   .subnav button { padding:8px 16px; border-radius:20px; }
   .subnav button.on { background:var(--blue); border-color:var(--blue); color:#fff; font-weight:700; }
@@ -177,7 +191,7 @@
   </section>
 
   <nav id="topnav" style="display:none">
-    <button data-tab="home" class="home">🏠 처음</button>
+    <button data-tab="home" class="gohome">🏠 처음</button>
     <button data-tab="tpl">(1) 템플릿관리</button>
     <button data-tab="req">(2) 홍보요청</button>
     <button data-tab="wait" data-grp="send">(3) 송출관리 <span class="n" id="nWait" style="display:none"></span></button>
@@ -188,29 +202,51 @@
   </div>
 
   <!-- (1) 템플릿관리 -->
+  <div class="subnav" id="tplNav" style="display:none">
+    <button data-sub="list">템플릿 선택</button><button data-sub="make">템플릿 생성</button><button data-sub="tune">세부조정</button>
+  </div>
   <section id="tab-tpl" style="display:none">
-    <div class="card" id="tplBox"><b>🎨 템플릿 (TV 화면 디자인)</b> <span class="hint">— 기본 11종 중 고르거나, 우리 부서 디자인 파일을 올려 만들 수 있어요</span>
-      <p class="hint">파란 테두리 = 우리 부서 기본 템플릿. 새 초안은 이 템플릿으로 만들어지고, 초안마다 바꿀 수도 있어요.</p>
+    <div class="card" id="tpl-list"><b>🎨 템플릿 목록</b>
       <div class="tgal" id="tplGal"></div>
-      <div class="card" style="margin-top:14px;background:#fafcff">
-        <b>+ 우리 부서 템플릿 만들기</b>
-        <div class="ai-read"><b>📄 템플릿 파일 올리기 — AI가 읽고 자동으로 맞춰요</b>
-          <p class="hint">부서 로고·띠가 들어간 배경 그림, 예전에 쓰던 홍보 화면, PDF·PPT 첫 장 모두 됩니다. AI가 빈 자리를 찾아 글자·포스터 칸을 놓고 색을 맞춥니다.</p>
-          <input type="file" id="tAuto" accept="image/*,application/pdf,.ppt,.pptx">
-          <div id="tAutoMsg" class="why" style="display:none"></div></div>
-        <p class="hint" style="margin-top:12px">또는 직접 정하기:</p>
+    </div>
+
+    <div class="card" id="tpl-make" style="display:none">
+      <div class="mk"><h3>방법 1. 템플릿 파일 올리기 — AI가 읽고 자동으로 맞춰요</h3>
+        <p class="hint">부서 로고·띠가 들어간 배경 그림, 예전에 쓰던 홍보 화면, PDF·PPT 첫 장 모두 됩니다. AI가 빈 자리를 찾아 글자·포스터 칸을 놓고 색을 맞춥니다.</p>
+        <input type="file" id="tAuto" accept="image/*,application/pdf,.ppt,.pptx">
+        <div id="tAutoMsg" class="why" style="display:none"></div>
+        <div class="grid" id="aBox" style="margin-top:10px;display:none">
+          <div><div class="preview" id="aPrev"></div><p class="hint">미리보기 (예시 문구)</p></div>
+          <div class="f"><label>템플릿 이름</label><input type="text" id="aName" placeholder="예: 진로취업 겨울 테마">
+            <button class="primary" id="aSave" style="width:100%;margin-top:12px">이 템플릿 저장</button>
+            <p class="hint">위치가 조금 어긋나면 저장 후 [세부조정]에서 고칠 수 있어요.</p></div>
+        </div>
+      </div>
+      <div class="mk"><h3>방법 2. 직접 만들기</h3>
         <div class="grid" style="margin-top:8px">
           <div><div class="preview" id="tplPrev"></div><p class="hint">미리보기 (예시 문구)</p></div>
           <div class="f">
-            <label>이름</label><input type="text" id="tName" placeholder="예: 진로취업 겨울 테마">
+            <label>템플릿 이름</label><input type="text" id="tName" placeholder="예: 진로취업 겨울 테마">
             <label>배경 그림 (선택, 가로 16:9 JPG·PNG)</label><input type="file" id="tFile" accept="image/*">
             <div class="row"><div><label>바탕</label><select id="tBase" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--line)"></select></div>
-              <div><label>배치</label><select id="tLayout" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--line)"><option value="split">글자 크게 (기본)</option><option value="poster">포스터 크게</option><option value="custom" disabled>AI 맞춤 (파일 올리면)</option></select></div></div>
+              <div><label>배치</label><select id="tLayout" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--line)"><option value="split">글자 크게 (기본)</option><option value="poster">포스터 크게</option></select></div></div>
             <div class="row"><div><label>글자색</label><input type="color" id="tColor" value="#ffffff" style="width:100%;height:42px"></div>
               <div><label>강조색 (제목 띠·버튼)</label><input type="color" id="tAccent" value="#ffc845" style="width:100%;height:42px"></div></div>
             <button class="primary" id="tSave" style="width:100%;margin-top:12px">이 템플릿 저장</button>
           </div>
         </div>
+      </div>
+    </div>
+
+    <div class="card" id="tpl-tune" style="display:none"><b>📐 세부조정</b> <span class="hint">— 상자를 끌어서 옮기고, 오른쪽 아래 동그라미를 끌어서 크기를 바꾸세요</span>
+      <div class="row" style="margin-top:10px;align-items:center"><select id="uTpl" style="flex:1;padding:10px;border-radius:10px;border:1px solid var(--line)"></select>
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:15px;white-space:nowrap"><input type="checkbox" id="uImg" checked style="width:18px;height:18px"> 포스터 있는 글로 보기</label></div>
+      <div class="tune-key" id="uKey" style="margin:8px 0"></div>
+      <div class="tune-wrap"><div class="preview" id="uPrev"></div><div class="tune-ov" id="uOv"></div></div>
+      <div class="row" style="margin-top:12px;align-items:flex-end">
+        <div style="flex:1" id="uNameBox"><label class="hint" style="display:block;margin:0 0 4px">기본 템플릿은 그대로 두고 새 이름으로 저장돼요</label><input type="text" id="uName"></div>
+        <button id="uReset">처음대로</button>
+        <button class="primary" id="uSave">조정한 대로 저장</button>
       </div>
     </div>
   </section>
@@ -334,6 +370,7 @@ function openFromLink() {
 }
 
 /* ---------- 탭 ---------- */
+document.querySelectorAll('#tplNav button').forEach(function (b) { b.onclick = function () { tplSub(b.dataset.sub); }; });
 document.querySelectorAll('#topnav button, #sendNav button').forEach(function (b) { b.onclick = function () { tab(b.dataset.tab); }; });
 document.querySelectorAll('#tab-home [data-go]').forEach(function (b) { b.onclick = function () { tab(b.dataset.go); }; });
 var SEND = ['wait', 'live', 'prog'];
@@ -341,12 +378,13 @@ function tab(t) {
   var send = SEND.indexOf(t) >= 0;
   $('topnav').style.display = t === 'home' ? 'none' : '';
   $('sendNav').style.display = send ? '' : 'none';
+  $('tplNav').style.display = t === 'tpl' ? '' : 'none';
   document.querySelectorAll('#topnav button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === t || (send && b.dataset.grp === 'send')); });
   document.querySelectorAll('#sendNav button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === t); });
   ['home', 'tpl', 'req', 'wait', 'live', 'prog', 'tv'].forEach(function (x) { $('tab-' + x).style.display = x === t ? '' : 'none'; });
   if (t === 'tv' && USER && USER.role === 'admin') { call('apiAdmin', CODE).then(drawAdmin).catch(err); call('apiLog', CODE).then(drawLog).catch(err); }
   if (t === 'prog') drawProgTvs();
-  if (t === 'tpl') drawTemplates();
+  if (t === 'tpl') tplSub(TPLSUB);
   window.scrollTo(0, 0);
 }
 
@@ -566,45 +604,78 @@ function saveWatch(id) {
 }
 function stopWatch(id) { if (!confirm('이 게시판 자동 확인을 멈출까요?')) return; call('apiStopWatch', CODE, id).then(function (s) { draw(s); toast('멈췄어요'); }).catch(err); }
 
+var TPLSUB = 'list', NEWTPL = '';
+function tplSub(x) {
+  TPLSUB = x;
+  document.querySelectorAll('#tplNav button').forEach(function (b) { b.classList.toggle('on', b.dataset.sub === x); });
+  ['list', 'make', 'tune'].forEach(function (k) { $('tpl-' + k).style.display = k === x ? '' : 'none'; });
+  if (x === 'list') drawTemplates();
+  if (x === 'make') { mkShow(); if (AUTO) aShow(); }
+  if (x === 'tune') tuneOpen();
+}
+function tplById(id) { for (var i = 0; i < TEMPLATES.length; i++) if (TEMPLATES[i].id === id) return TEMPLATES[i]; return null; }
+function useTemplate(t) {
+  call('apiSetDefaultTemplate', CODE, t.id).then(function () {
+    USER.defaultTemplate = t.id; drawTemplates(); toast('「' + t.name + '」 템플릿을 골랐어요. 다음 초안부터 적용돼요.');
+  }).catch(err);
+}
 function drawTemplates() {
   var def = USER.defaultTemplate || 'cnu_notice', g = $('tplGal'); g.innerHTML = '';
   TEMPLATES.forEach(function (t) {
     var d = document.createElement('div'); d.className = 't' + (t.id === def ? ' def' : '');
-    d.innerHTML = '<div class="preview"></div><b>' + esc(t.name) + (t.builtin ? '' : ' <span class="hint">(' + esc(t.dept) + ')</span>') + '</b>' +
-      (USER.role === 'dept' && t.id !== def ? '<button data-a="def">기본으로</button> ' : (t.id === def ? '<span class="hint">우리 부서 기본</span> ' : '')) +
-      (t.builtin ? '' : '<button class="danger" data-a="del">삭제</button>');
+    d.innerHTML = (t.id === def ? '<span class="use">✓ 사용 중</span>' : '') + '<div class="preview"></div><b>' + esc(t.name) + (t.builtin ? '' : ' <span class="hint">(' + esc(t.dept) + ')</span>') + '</b>' +
+      '<div class="acts"><button data-a="tune">세부조정</button>' + (t.builtin ? '' : '<button class="danger" data-a="del">삭제</button>') + '</div>';
     g.appendChild(d);
     preview(d.querySelector('.preview'), Object.assign({}, SAMPLE, { template: t.def }));
-    var bd = d.querySelector('[data-a=def]'), bx = d.querySelector('[data-a=del]');
-    if (bd) bd.onclick = function () { call('apiSetDefaultTemplate', CODE, t.id).then(function () { USER.defaultTemplate = t.id; drawTemplates(); toast('기본 템플릿을 바꿨어요. 다음 초안부터 적용돼요.'); }).catch(err); };
-    if (bx) bx.onclick = function () { if (!confirm('「' + t.name + '」 템플릿을 지울까요? (이 템플릿을 쓰던 슬라이드는 부서 기본 템플릿으로 보여요)')) return;
+    d.onclick = function () { if (t.id !== (USER.defaultTemplate || 'cnu_notice')) useTemplate(t); };
+    d.querySelector('[data-a=tune]').onclick = function (e) { e.stopPropagation(); TUNE.id = t.id; tplSub('tune'); };
+    var bx = d.querySelector('[data-a=del]');
+    if (bx) bx.onclick = function (e) { e.stopPropagation(); if (!confirm('「' + t.name + '」 템플릿을 지울까요? (이 템플릿을 쓰던 슬라이드는 부서 기본 템플릿으로 보여요)')) return;
       call('apiDeleteTemplate', CODE, t.id).then(function (l) { TEMPLATES = l; drawTemplates(); }).catch(err); };
+    if (t.id === NEWTPL) { d.style.boxShadow = '0 0 0 4px #ffc845'; setTimeout(function () { d.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 50); }
   });
+  NEWTPL = '';
+}
+function afterSave(l, name) {
+  var before = {}; TEMPLATES.forEach(function (t) { before[t.id] = 1; });
+  TEMPLATES = l; l.forEach(function (t) { if (!before[t.id]) NEWTPL = t.id; });
+  tplSub('list'); toast('「' + name + '」 템플릿을 목록에 추가했어요. 눌러서 고르면 사용돼요.');
 }
 
-/* 템플릿 만들기 */
+/* 템플릿 생성 — 방법 1(파일 → AI) · 방법 2(직접) */
+var mkShow = function () {};
+function aTpl() {
+  var a = AUTO; if (!a) return null;
+  return { base: a.base, color: a.color, accent: a.accent, layout: 'custom', area: a.area, posterArea: a.posterArea, bgColor: a.bgColor,
+           titleArea: a.titleArea, titleColor: a.titleColor, bg: a.bgId || '' };
+}
+function aShow() { $('aBox').style.display = ''; preview($('aPrev'), Object.assign({}, SAMPLE, { template: aTpl() })); }
 (function () {
   var bs = $('tBase');
   bs.innerHTML = '<option value="navy">남색</option><option value="green">초록</option><option value="light">밝은 흰색</option>';
-  function cur() {
-    var t = { base: bs.value, color: $('tColor').value, accent: $('tAccent').value, layout: $('tLayout').value, bg: TFILE ? TFILE.url : '' };
-    if (AUTO && t.layout === 'custom') { t.area = AUTO.area; t.posterArea = AUTO.posterArea; t.bgColor = AUTO.bgColor; t.titleArea = AUTO.titleArea; t.titleColor = AUTO.titleColor; if (!TFILE && AUTO.bgId) t.bg = AUTO.bgId; }
-    return t;
-  }
+  function cur() { return { base: bs.value, color: $('tColor').value, accent: $('tAccent').value, layout: $('tLayout').value, bg: TFILE ? TFILE.url : '' }; }
   $('tAuto').onchange = function () {
     var f = this.files[0], box = $('tAutoMsg'); if (!f) return;
     if (f.size > 15 * 1024 * 1024) { this.value = ''; return toast('파일은 15MB 이하로 골라 주세요'); }
+    AUTO = null; $('aBox').style.display = 'none';
     box.style.display = ''; box.textContent = 'AI가 템플릿을 읽고 글자·포스터 자리를 찾고 있어요… (10~20초)';
     readFile(f).then(function (x) { return call('apiReadTemplate', CODE, x); }).then(function (a) {
-      AUTO = a; TFILE = null; $('tFile').value = '';
-      $('tName').value = a.name; bs.value = a.base; $('tColor').value = a.color; $('tAccent').value = a.accent;
-      var o = $('tLayout').querySelector('[value=custom]'); o.disabled = false; $('tLayout').value = 'custom';
-      box.innerHTML = '<b>' + (a.kind === 'frame' ? '배경 틀로 사용' : '디자인 예시로 보고 색·배치만 따름') + '</b>\n' + esc(a.reason) +
-        '\n<span class="hint">미리보기를 보고 색을 고쳐도 되고, 괜찮으면 [이 템플릿 저장]을 누르세요.</span>';
-      show();
+      AUTO = a; $('aName').value = a.name || '';
+      box.innerHTML = '<b>' + (a.kind === 'frame' ? '배경 틀로 사용' : '디자인 예시로 보고 색·배치만 따름') + '</b>\n' + esc(a.reason);
+      aShow();
     }).catch(function (e) { box.textContent = '⚠ ' + (e.message || e); });
   };
+  $('aSave').onclick = function () {
+    var name = $('aName').value.trim(); if (!name) return toast('템플릿 이름을 넣어 주세요');
+    if (!AUTO) return toast('먼저 템플릿 파일을 올려 주세요');
+    var t = aTpl(); delete t.bg; t.name = name; t.reason = AUTO.reason; if (AUTO.bgId) t.bgId = AUTO.bgId;
+    var btn = this; btn.disabled = true;
+    call('apiSaveTemplate', CODE, t).then(function (l) {
+      AUTO = null; $('tAuto').value = ''; $('aName').value = ''; $('tAutoMsg').style.display = 'none'; $('aBox').style.display = 'none'; afterSave(l, name);
+    }).catch(err).then(function () { btn.disabled = false; });
+  };
   function show() { preview($('tplPrev'), Object.assign({}, SAMPLE, { template: cur() })); }
+  mkShow = show;
   bs.onchange = function () { $('tColor').value = bs.value === 'light' ? '#14213d' : '#ffffff'; show(); };
   ['tColor', 'tAccent', 'tLayout'].forEach(function (k) { $(k).oninput = show; $(k).onchange = show; });
   $('tFile').onchange = function () {
@@ -612,23 +683,124 @@ function drawTemplates() {
     if (f.size > 8 * 1024 * 1024) { this.value = ''; return toast('배경 그림은 8MB 이하로 골라 주세요'); }
     readFile(f).then(function (x) { TFILE = x; TFILE.url = 'data:' + x.mime + ';base64,' + x.data; show(); });
   };
-  $('tplBox').addEventListener('toggle', show);
   $('tSave').onclick = function () {
     var name = $('tName').value.trim(); if (!name) return toast('템플릿 이름을 넣어 주세요');
     var t = cur(); delete t.bg; t.name = name; if (TFILE) t.file = { name: TFILE.name, mime: TFILE.mime, data: TFILE.data };
-    else if (AUTO && t.layout === 'custom' && AUTO.bgId) t.bgId = AUTO.bgId;
-    if (AUTO && t.layout === 'custom') t.reason = AUTO.reason;
     this.disabled = true; var btn = this;
-    call('apiSaveTemplate', CODE, t).then(function (l) { TEMPLATES = l; drawTemplates(); $('tName').value = ''; $('tFile').value = ''; TFILE = null; AUTO = null; $('tAuto').value = ''; $('tAutoMsg').style.display = 'none'; $('tLayout').value = 'split'; toast('저장했어요. 위 목록에서 [기본으로]를 누르면 새 초안에 쓰여요.'); })
+    call('apiSaveTemplate', CODE, t).then(function (l) { $('tName').value = ''; $('tFile').value = ''; TFILE = null; $('tLayout').value = 'split'; show(); afterSave(l, name); })
       .catch(err).then(function () { btn.disabled = false; });
   };
 })();
+
+/* 세부조정 — 글자 칸·포스터·제목·QR 상자를 끌어서 옮기고 크기 바꾸기 (값은 화면 대비 %) */
+var TUNE = { id: '', box: {}, orig: {} };
+var TKEYS = [['area', '글자 칸', '#0f8c7e'], ['posterArea', '포스터', '#ef6464'], ['titleArea', '제목', '#a8834f'], ['qrArea', 'QR코드', '#2563eb']];
+function tuneDef(t) {
+  if (!t) return {};
+  if (t.builtin) { var b = window.Slide && Slide.BUILTIN[t.id]; return b ? Object.assign({}, b) : {}; }
+  return Object.assign({}, t.def);
+}
+function r1(v) { return Math.round(v * 10) / 10; }
+function measure() {                         // 지금 그려진 미리보기에서 각 요소의 실제 자리(%)를 잰다
+  var sl = $('uPrev').querySelector('.sl'); if (!sl) return {};
+  var R = sl.getBoundingClientRect(), out = {};
+  function pct(el) { if (!el || !el.offsetParent) return null; var r = el.getBoundingClientRect();
+    return { x: r1((r.left - R.left) / R.width * 100), y: r1((r.top - R.top) / R.height * 100), w: r1(r.width / R.width * 100), h: r1(r.height / R.height * 100) }; }
+  out.area = pct(sl.querySelector('.sl-panel'));
+  out.posterArea = pct(sl.querySelector('.sl-poster'));
+  out.titleArea = pct(sl.querySelector('.sl-tbox'));
+  out.qrArea = pct(sl.querySelector('.sl-qbox') || sl.querySelector('.sl-qr .q'));
+  return out;
+}
+function tuneTpl() {
+  var t = tuneDef(tplById(TUNE.id)), b = TUNE.box;
+  ['area', 'posterArea', 'titleArea', 'qrArea'].forEach(function (k) { if (b[k] && b[k].on) t[k] = { x: b[k].x, y: b[k].y, w: b[k].w, h: b[k].h }; else delete t[k]; });
+  if (b.titleArea && b.titleArea.on && !t.titleColor) t.titleColor = t.color || '';
+  t.layout = 'custom';
+  return t;
+}
+function tuneRender(first) {
+  var it = Object.assign({}, SAMPLE, { template: first ? tuneDef(tplById(TUNE.id)) : tuneTpl() });
+  if ($('uImg').checked) it.image = BASE + 'img/sample_poster.png'; else delete it.image;
+  preview($('uPrev'), it);
+}
+function tuneOpen() {
+  var sel = $('uTpl');
+  if (!TUNE.id || !tplById(TUNE.id)) TUNE.id = USER.defaultTemplate || 'cnu_notice';
+  sel.innerHTML = TEMPLATES.map(function (t) { return '<option value="' + esc(t.id) + '">' + esc(t.name) + (t.builtin ? ' (기본)' : '') + '</option>'; }).join('');
+  sel.value = TUNE.id;
+  sel.onchange = function () { TUNE.id = sel.value; tuneLoad(); };
+  $('uImg').onchange = function () { tuneRender(); };
+  $('uReset').onclick = function () { TUNE.box = JSON.parse(JSON.stringify(TUNE.orig)); tuneRender(); tuneBoxes(); };
+  $('uSave').onclick = tuneSave;
+  tuneLoad();
+}
+function tuneLoad() {
+  var t = tplById(TUNE.id);
+  $('uNameBox').style.visibility = t.builtin ? 'visible' : 'hidden';
+  $('uName').value = t.builtin ? t.name + ' (조정)' : t.name;
+  tuneRender(true);
+  setTimeout(function () {                   // 미리보기를 그린 뒤 실제 자리를 재서 상자로 만든다
+    var m = measure(), b = {};
+    TKEYS.forEach(function (k) {
+      var v = m[k[0]];
+      if (k[0] === 'titleArea' && !v) v = { x: 5, y: 5, w: 50, h: 14, on: false };
+      if (k[0] === 'posterArea' && !v) v = { x: 5, y: 10, w: 38, h: 80 };
+      b[k[0]] = Object.assign({ on: true }, v || { x: 70, y: 70, w: 12, h: 21 });
+    });
+    TUNE.box = b; TUNE.orig = JSON.parse(JSON.stringify(b));
+    tuneRender(); tuneBoxes();
+  }, 120);
+}
+function tuneBoxes() {
+  var ov = $('uOv'); ov.innerHTML = '';
+  $('uKey').innerHTML = TKEYS.map(function (k) {
+    return '<label><input type="checkbox" data-k="' + k[0] + '"' + (TUNE.box[k[0]].on ? ' checked' : '') + (k[0] === 'area' ? ' disabled' : '') + '><b style="background:' + k[2] + '"></b>' + k[1] + '</label>';
+  }).join('') + '<span class="hint" style="margin:0">체크를 끄면 그 요소는 템플릿 기본 자리로 돌아가요 (제목은 끄면 글자 칸 안에)</span>';
+  $('uKey').querySelectorAll('input').forEach(function (c) { c.onchange = function () { TUNE.box[c.dataset.k].on = c.checked; tuneRender(); tuneBoxes(); }; });
+  TKEYS.forEach(function (k) {
+    var v = TUNE.box[k[0]], d = document.createElement('div');
+    d.className = 'bx' + (v.on ? '' : ' off'); d.style.borderColor = k[2];
+    d.innerHTML = '<span style="background:' + k[2] + '">' + k[1] + '</span><i style="border-color:' + k[2] + '"></i>';
+    function pos() { d.style.left = v.x + '%'; d.style.top = v.y + '%'; d.style.width = v.w + '%'; d.style.height = v.h + '%'; }
+    pos(); ov.appendChild(d);
+    d.onpointerdown = function (e) {
+      e.preventDefault(); var R = ov.getBoundingClientRect(), sx = e.clientX, sy = e.clientY, o = { x: v.x, y: v.y, w: v.w, h: v.h };
+      var resize = e.target.tagName === 'I';
+      d.setPointerCapture(e.pointerId);
+      d.onpointermove = function (m) {
+        var dx = (m.clientX - sx) / R.width * 100, dy = (m.clientY - sy) / R.height * 100;
+        if (resize) {
+          v.w = r1(Math.max(4, Math.min(100 - o.x, o.w + dx)));
+          v.h = k[0] === 'qrArea' ? r1(v.w * 16 / 9) : r1(Math.max(4, Math.min(100 - o.y, o.h + dy)));
+        } else { v.x = r1(Math.max(0, Math.min(100 - o.w, o.x + dx))); v.y = r1(Math.max(0, Math.min(100 - o.h, o.y + dy))); }
+        pos();
+      };
+      d.onpointerup = function () { d.onpointermove = null; d.onpointerup = null; tuneRender(); };
+    };
+  });
+}
+function tuneSave() {
+  var t = tplById(TUNE.id), def = tuneTpl(), btn = $('uSave');
+  var areas = { area: def.area, posterArea: def.posterArea || null, titleArea: def.titleArea || null, titleColor: def.titleColor || '', qrArea: def.qrArea || null };
+  btn.disabled = true;
+  var p;
+  if (t.builtin) {
+    var name = $('uName').value.trim(); if (!name) { btn.disabled = false; return toast('새 템플릿 이름을 넣어 주세요'); }
+    var b = Slide.BUILTIN[t.id];
+    p = call('apiSaveTemplate', CODE, Object.assign({ name: name, base: b.base, color: b.color, accent: b.accent, layout: 'custom', bgColor: b.bgColor || '', bgId: b.bg }, areas))
+      .then(function (l) { afterSave(l, name); });
+  } else {
+    p = call('apiUpdateTemplate', CODE, t.id, areas).then(function (l) { TEMPLATES = l; TUNE.orig = JSON.parse(JSON.stringify(TUNE.box)); toast('「' + t.name + '」 자리를 저장했어요. TV에도 바로 반영돼요.'); });
+  }
+  p.catch(err).then(function () { btn.disabled = false; });
+}
 
 function draw(s) {
   STATE = s; TVS = s.tvs;
   $('bulkTv').innerHTML = '<option value="">각 초안에 정한 TV로</option>' + TVS.map(function (t) { return '<option value="' + esc(t.code) + '">모두 ' + esc(t.name) + '(' + esc(t.code) + ')로</option>'; }).join('') +
     (TVS.length > 1 ? '<option value="' + esc(TVS.map(function (t) { return t.code; }).join(',')) + '">모두 우리 TV 전부로</option>' : '');
-  if (s.templates) { TEMPLATES = s.templates; if (s.user) USER.defaultTemplate = s.user.defaultTemplate; if ($('tplBox').open || !$('tplGal').children.length) drawTemplates(); }
+  if (s.templates) { TEMPLATES = s.templates; if (s.user) USER.defaultTemplate = s.user.defaultTemplate; if ($('tab-tpl').style.display !== 'none' && TPLSUB === 'list') drawTemplates(); }
   drawSources(s.sources);
   $('nWait').style.display = s.wait.length ? '' : 'none'; $('nWait').textContent = s.wait.length;
   $('nWaitHome').style.display = s.wait.length ? '' : 'none'; $('nWaitHome').textContent = s.wait.length;
