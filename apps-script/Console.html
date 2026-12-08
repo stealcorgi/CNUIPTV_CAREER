@@ -296,10 +296,7 @@
   <section id="tab-req" style="display:none">
     <div id="req-one">
     <div class="card f">
-      <label style="margin-top:0">템플릿</label>
-      <div style="display:flex;gap:12px;align-items:center"><select id="rTpl" class="sel" style="flex:1"></select>
-        <div class="preview" id="rTplPrev" style="width:192px;flex:none"></div></div>
-      <label>사진·영상 파일</label>
+      <label style="margin-top:0">사진·영상 파일</label>
       <div class="drop" id="drop"><b>사진이나 영상 파일을 여기에 추가하세요</b>끌어다 놓거나 눌러서 고르기 (휴대폰이면 사진 찍기) · 포스터 사진·PDF·PPT·영상(mp4)
         <input type="file" id="file" accept="image/*,video/mp4,video/webm,application/pdf,.ppt,.pptx,.pps,.ppsx" style="display:none"></div>
       <div id="fileName" class="hint"></div>
@@ -441,15 +438,7 @@ function reqSub(x) {
   REQSUB = x;
   document.querySelectorAll('#reqNav button').forEach(function (b) { b.classList.toggle('on', b.dataset.sub === x); });
   $('req-one').style.display = x === 'one' ? '' : 'none'; $('req-auto').style.display = x === 'auto' ? '' : 'none';
-  if (x === 'one') fillTplSelect();
   refit();
-}
-function fillTplSelect() {
-  var sel = $('rTpl'), keep = sel.value || USER.defaultTemplate || 'cnu_notice';
-  sel.innerHTML = TEMPLATES.map(function (t) { return '<option value="' + esc(t.id) + '">' + esc(t.name) + '</option>'; }).join('');
-  sel.value = tplById(keep) ? keep : (tplById(USER.defaultTemplate) ? USER.defaultTemplate : (TEMPLATES[0] || {}).id);
-  sel.onchange = function () { var t = tplById(sel.value); if (t) preview($('rTplPrev'), Object.assign({}, SAMPLE, { template: t.def })); };
-  sel.onchange();
 }
 var SEND = ['wait', 'live', 'prog'];
 function tab(t) {
@@ -524,7 +513,7 @@ $('goBtn').onclick = function () {
   stepsShow(0, 'AI가 내용을 읽고 있어요');
   var tick = setTimeout(function () { stepsShow(1, '날짜·대상·장소를 뽑고 있어요'); }, 2500);
   (FILE ? readFile(FILE) : Promise.resolve(null)).then(function (f) {
-    return call('apiUpload', CODE, { files: f ? [f] : [], url: link, request: text, template: $('rTpl').value });
+    return call('apiUpload', CODE, { files: f ? [f] : [], url: link, request: text });
   }).then(function (card) {
     clearTimeout(tick);
     if (card.kind === 'login') {                    // 로그인 게시판: 사무실 PC 수집기에 맡김
@@ -959,7 +948,7 @@ function draw(s) {
   STATE = s; TVS = s.tvs;
   $('bulkTv').innerHTML = '<option value="">각 초안에 정한 TV로</option>' + TVS.map(function (t) { return '<option value="' + esc(t.code) + '">모두 ' + esc(t.name) + '(' + esc(t.code) + ')로</option>'; }).join('') +
     (TVS.length > 1 ? '<option value="' + esc(TVS.map(function (t) { return t.code; }).join(',')) + '">모두 우리 TV 전부로</option>' : '');
-  if (s.templates) { TEMPLATES = s.templates; if (s.user) USER.defaultTemplate = s.user.defaultTemplate; if ($('tab-tpl').style.display !== 'none' && TPLSUB === 'list') drawTemplates(); fillTplSelect(); }
+  if (s.templates) { TEMPLATES = s.templates; if (s.user) USER.defaultTemplate = s.user.defaultTemplate; if ($('tab-tpl').style.display !== 'none' && TPLSUB === 'list') drawTemplates(); }
   drawSources(s.sources);
   $('nWait').style.display = s.wait.length ? '' : 'none'; $('nWait').textContent = s.wait.length;
   $('nWaitHome').style.display = s.wait.length ? '' : 'none'; $('nWaitHome').textContent = s.wait.length;
