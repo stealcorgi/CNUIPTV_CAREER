@@ -1,4 +1,4 @@
-/* TV 홍보 도우미 — 슬라이드 그리기 (TV 플레이어와 관리 콘솔 미리보기가 같이 씀)
+/* CNU IPTV 도우미 — 슬라이드 그리기 (TV 플레이어와 관리 콘솔 미리보기가 같이 씀)
  *   Slide.render(item, box)  box 안에 1920×1080 슬라이드를 그리고 box 크기에 맞게 줄인다.
  *   item = { title, lines[], dept, period, target, place, apply, url, image, badge, template }
  *     image: 구글 드라이브 파일 ID 또는 이미지 주소. 없으면 글자 카드로 그린다.
@@ -157,7 +157,7 @@
         '<h1 class="sl-title">' + esc(it.title || '제목 확인 필요') + '</h1>' +
         (lines ? '<ul class="sl-lines">' + lines + '</ul>' : '') +
         (meta ? '<dl class="sl-meta">' + meta + '</dl>' : '') +
-        '<div class="sl-foot"><div class="sl-brand">전남대학교 · TV 홍보 도우미</div>' + qr + '</div>' +
+        '<div class="sl-foot"><div class="sl-brand">전남대학교 · CNU IPTV 도우미</div>' + qr + '</div>' +
       '</div>';
   }
 

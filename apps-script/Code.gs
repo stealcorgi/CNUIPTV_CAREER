@@ -1,5 +1,5 @@
 /**
- * [대회] TV 홍보 도우미 — 관리 콘솔 + TV 재생목록 API (Apps Script 웹앱)
+ * [대회] CNU IPTV 도우미 — 관리 콘솔 + TV 재생목록 API (Apps Script 웹앱)
  *
  * 처음 한 번:
  *   1) 스크립트 속성(프로젝트 설정 → 스크립트 속성)에 GEMINI_API_KEY 입력 (사용자가 직접)
@@ -12,7 +12,7 @@
  */
 
 var APP = {
-  NAME: 'TV 홍보 도우미',
+  NAME: 'CNU IPTV 도우미',
   PREFIX: '[대회] ',
   TABS: {
     content: ['ID', '상태', '출처', '부서', '원문주소', '원문키', '분류', '제목', '핵심1', '핵심2', '핵심3',

@@ -1,5 +1,5 @@
 /**
- * TV 홍보 도우미 — AI 에이전트 (Gemini)
+ * CNU IPTV 도우미 — AI 에이전트 (Gemini)
  *
  *   감지 → 읽기 → 판단·추출(프롬프트 ①) → 규칙 검사(코드) → 초안 저장 → 승인 요청
  *   한 문장 명령은 프롬프트 ③ + 함수 호출로 처리하고, 실행 전에 사람에게 확인받는다.
@@ -11,7 +11,7 @@ var GEMINI_MODEL = 'gemini-3.5-flash';   // 2026-12-08 확인: 2.5-flash 는 신
 
 /* ---------- 프롬프트 ① 판단·추출 ---------- */
 var EXTRACT_PROMPT = [
-  '너는 전남대학교 부서 홍보물을 캠퍼스 TV 슬라이드로 만드는 "TV 홍보 도우미"다.',
+  '너는 전남대학교 부서 홍보물을 캠퍼스 TV 슬라이드로 만드는 "CNU IPTV 도우미"다.',
   '입력: 게시글(제목·본문·주소) 또는 포스터 이미지/PDF. 오늘 날짜: {{TODAY}}. 출처: {{SOURCE}}.',
   '',
   '할 일',
@@ -51,7 +51,7 @@ var EXTRACT_SCHEMA = {
 
 /* ---------- 프롬프트 ③ 한 문장 명령 (함수 호출) ---------- */
 var COMMAND_PROMPT = [
-  '너는 캠퍼스 TV 송출을 관리하는 "TV 홍보 도우미"다. 직원의 한 문장 요청을 아래 함수 중 하나로 바꾼다.',
+  '너는 캠퍼스 TV 송출을 관리하는 "CNU IPTV 도우미"다. 직원의 한 문장 요청을 아래 함수 중 하나로 바꾼다.',
   '오늘: {{TODAY}} ({{DOW}}). "다음 주 금요일" 같은 말은 오늘 기준 실제 날짜(YYYY-MM-DD)로 바꾼다.',
   'TV 목록: {{TVS}}',
   '최근 콘텐츠(ID | 상태 | 제목 | 송출종료): {{CONTENTS}}',
@@ -305,7 +305,7 @@ function checkMail() {
       try {
         var card = analyze_({ source: '메일', dept: dept || '미지정', title: m.getSubject(), body: m.getPlainBody(),
                               files: m.getAttachments({ includeInlineImages: true }), tvs: tv });
-        m.reply('TV 홍보 도우미입니다. 보내 주신 내용으로 ' + (card.status === APP.STATUS.WAIT ? '초안을 만들었습니다.' : '검토했지만 TV 송출에서 제외했습니다.') +
+        m.reply('CNU IPTV 도우미입니다. 보내 주신 내용으로 ' + (card.status === APP.STATUS.WAIT ? '초안을 만들었습니다.' : '검토했지만 TV 송출에서 제외했습니다.') +
                 '\n\n제목: ' + card.title + '\n판단: ' + card.reason +
                 (card.check ? '\n확인 필요: ' + card.check : '') +
                 '\n\n승인·수정: ' + ScriptApp.getService().getUrl() + '?action=approve&id=' + card.id);
@@ -345,7 +345,7 @@ function ingestBatch_(items) {
 function sendApprovalMail_(cards, skippedCount) {
   var url = ScriptApp.getService().getUrl();
   var html = '<div style="font-family:Malgun Gothic,sans-serif">' +
-    '<h2 style="margin:0 0 8px">TV 홍보 도우미: 새 초안 ' + cards.length + '건</h2>' +
+    '<h2 style="margin:0 0 8px">CNU IPTV 도우미: 새 초안 ' + cards.length + '건</h2>' +
     '<p style="color:#555">포털에서 새 글을 찾아 TV용 초안을 만들었습니다. 확인 후 승인해 주세요.' +
     (skippedCount ? ' (TV에 맞지 않아 제외한 글 ' + skippedCount + '건은 콘솔에서 볼 수 있습니다)' : '') + '</p>' +
     cards.map(function (c) {
@@ -356,7 +356,7 @@ function sendApprovalMail_(cards, skippedCount) {
         '<a href="' + url + '?action=approve&id=' + c.id + '" style="display:inline-block;margin-top:8px;padding:8px 16px;' +
         'background:#1d4ed8;color:#fff;border-radius:6px;text-decoration:none">확인하고 승인하기</a></div>';
     }).join('') + '</div>';
-  MailApp.sendEmail({ to: Session.getEffectiveUser().getEmail(), subject: '[TV 홍보 도우미] 승인할 초안 ' + cards.length + '건', htmlBody: html });
+  MailApp.sendEmail({ to: Session.getEffectiveUser().getEmail(), subject: '[CNU IPTV 도우미] 승인할 초안 ' + cards.length + '건', htmlBody: html });
 }
 
 function esc_(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }

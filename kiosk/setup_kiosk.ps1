@@ -1,13 +1,13 @@
 ﻿<#
-  [대회] TV 홍보 도우미 — 미니PC 키오스크 설치 (미니PC에서 한 번만 실행)
-  (운영 중인 TV 홍보 도우미와 이름·폴더가 달라 서로 영향 없음)
+  [대회] CNU IPTV 도우미 — 미니PC 키오스크 설치 (미니PC에서 한 번만 실행)
+  (운영 중인 CNU IPTV 도우미와 이름·폴더가 달라 서로 영향 없음)
 
   하는 일
     1) Chrome(없으면 Edge)을 키오스크 모드로 띄우는 실행기를 %LOCALAPPDATA%\TVHelperKiosk 에 만든다.
        - 켜질 때 인터넷이 붙을 때까지 최대 3분 기다렸다가 화면을 띄운다.
        - 브라우저가 꺼지면(오류, 실수로 Alt+F4) 5초 뒤 다시 띄운다.
     2) Windows 시작프로그램에 등록 → 미니PC가 켜지면 자동으로 재생.
-    3) 바탕화면에 [TV 홍보 도우미 시작] / [TV 홍보 도우미 중지] 바로가기를 만든다.
+    3) 바탕화면에 [CNU IPTV 도우미 시작] / [CNU IPTV 도우미 중지] 바로가기를 만든다.
     4) 전원 옵션: 화면 꺼짐·절전 모드 끔 (전원 연결 시). 원래 값은 백업해 두고 해제 때 되돌린다.
     5) 업체 플레이어(UXBuilder, D:\Uxplayer)가 있으면 '지우지 않고 잠시 멈춘다'.
        - 시작프로그램의 JobAlive 바로가기를 백업 폴더로 옮기고, JobAlive·UxPlayer·CliAgency 를 끈다.
@@ -34,13 +34,13 @@ $Startup  = [Environment]::GetFolderPath("Startup")
 $Desktop  = [Environment]::GetFolderPath("Desktop")
 if (-not $Startup) { $Startup = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Startup" }
 if (-not $Desktop) { $Desktop = Join-Path $env:USERPROFILE "Desktop" }
-$AutoLnk  = Join-Path $Startup "TV 홍보 도우미.lnk"
-$StartLnk = Join-Path $Desktop "TV 홍보 도우미 시작.lnk"
-$StopLnk  = Join-Path $Desktop "TV 홍보 도우미 중지.lnk"
+$AutoLnk  = Join-Path $Startup "CNU IPTV 도우미.lnk"
+$StartLnk = Join-Path $Desktop "CNU IPTV 도우미 시작.lnk"
+$StopLnk  = Join-Path $Desktop "CNU IPTV 도우미 중지.lnk"
 $Ps       = Join-Path $env:WINDIR "System32\WindowsPowerShell\v1.0\powershell.exe"
 $UxDir    = "D:\Uxplayer"
 $Backup   = Join-Path $Dir "ux_backup"
-$ShutTask = "TV홍보도우미 자동종료"
+$ShutTask = "CNU IPTV 도우미 자동종료"
 
 # ---- 업체 플레이어(UXBuilder) 잠시 멈춤 / 복구 ----
 function Get-AcMinutes([string]$sub, [string]$setting) {
@@ -227,7 +227,7 @@ if ($ux) {
   Write-Host "  PC 끄기   : $($ux.shut)"
   Write-Host "  원래대로  : 해제.bat 실행 → 업체 플레이어 복구"
 }
-Write-Host "  중지      : 바탕화면 [TV 홍보 도우미 중지] (키보드로는 Ctrl+Alt+Del → 바탕화면에서 실행)"
+Write-Host "  중지      : 바탕화면 [CNU IPTV 도우미 중지] (키보드로는 Ctrl+Alt+Del → 바탕화면에서 실행)"
 Write-Host ""
 
 if (-not $NoStart) {
