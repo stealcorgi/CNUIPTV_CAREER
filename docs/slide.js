@@ -3,7 +3,8 @@
  *   item = { title, lines[], dept, period, target, place, apply, url, image, badge, template }
  *     image: 구글 드라이브 파일 ID 또는 이미지 주소. 없으면 글자 카드로 그린다.
  *     template: 기본 템플릿 이름(Slide.BUILTIN 의 키) 또는 부서가 만든 템플릿 객체
- *               { name, bg(배경 이미지: 드라이브 ID/주소), color(글자색), accent(강조색), layout('split'|'poster') }
+ *               { name, bg(배경 이미지: 드라이브 ID/주소), bgColor(바탕색), color(글자색), accent(강조색), layout('split'|'poster'|'custom'),
+ *                 area / posterArea: {x,y,w,h} 화면 대비 % — 올린 템플릿 파일을 AI가 읽어 글자·포스터 자리를 정한 값 }
  * qr.js 를 먼저 불러야 QR이 나온다(없으면 QR 자리를 비움). */
 (function (root) {
   'use strict';
@@ -57,7 +58,8 @@
     '.sl.lay-poster .sl-meta{grid-template-columns:1fr;gap:2px;font-size:30px}',
     '.sl.lay-poster .sl-meta dd{margin:0 0 10px}',
     '.sl.lay-poster .sl-brand{display:none}',
-    '.sl.lay-poster .sl-qr .q{width:170px;height:170px}'
+    '.sl.lay-poster .sl-qr .q{width:170px;height:170px}',
+    '.sl.lay-custom .sl-brand{display:none}'
   ].join('\n');
 
   function injectCss() {
@@ -89,6 +91,9 @@
       if (t.color) o.color = t.color;
       if (t.accent) { o.accent = t.accent; o.ink = isLight(t.accent) ? '#14213d' : '#ffffff'; }
       if (t.layout) o.layout = t.layout;
+      if (t.bgColor) { o.bg = t.bgColor; o.card = t.bgColor; }
+      if (t.area && t.area.w > 0) o.area = t.area;
+      if (t.posterArea && t.posterArea.w > 0) o.posterArea = t.posterArea;
       o.custom = imageUrl(t.bg);
       o.soft = isLight(o.color) ? false : true;
       if (o.custom) o.card = 'transparent';
@@ -129,6 +134,25 @@
       '</div>';
   }
 
+  /* AI가 정한 자리(%)에 글자 칸·포스터를 놓는다. 글자 칸이 좁으면 통째로 줄여서 넣는다(기본 칸 840×960 기준). */
+  function place(sl, th, hasImg) {
+    function px(a) { return { x: 19.2 * a.x, y: 10.8 * a.y, w: 19.2 * a.w, h: 10.8 * a.h }; }
+    var a = px(th.area), panel = sl.querySelector('.sl-panel'), poster = sl.querySelector('.sl-poster');
+    var k = Math.max(.55, Math.min(1.25, a.w / 840, a.h / 960));
+    if (!hasImg) k = Math.max(.55, Math.min(1.25, a.w / 1100, a.h / 960));
+    panel.style.cssText = 'left:' + a.x + 'px;top:' + a.y + 'px;right:auto;bottom:auto;width:' + (a.w / k) + 'px;height:' + (a.h / k) +
+                          'px;transform:scale(' + k + ');transform-origin:0 0';
+    if (poster) {
+      var p = th.posterArea ? px(th.posterArea) : null;
+      if (!p) {                                   // 포스터 자리를 안 정했으면 글자 칸 반대쪽 빈 곳
+        var left = a.x > 1920 - a.x - a.w;
+        p = left ? { x: 40, y: 40, w: a.x - 80, h: 1000 } : { x: a.x + a.w + 40, y: 40, w: 1920 - a.x - a.w - 80, h: 1000 };
+      }
+      if (p.w < 200) poster.style.display = 'none';
+      else poster.style.cssText = 'left:' + p.x + 'px;top:' + p.y + 'px;width:' + p.w + 'px;height:' + p.h + 'px;bottom:auto';
+    }
+  }
+
   function fit(box, sl) {
     var w = box.clientWidth || 1920, h = box.clientHeight || 1080;
     var k = Math.min(w / 1920, h / 1080);
@@ -143,11 +167,12 @@
     box.innerHTML = '';
     var sl = document.createElement('div');
     var hasImg = !!imageUrl(item.image);
-    sl.className = 'sl' + (hasImg ? '' : ' text') + (th.layout === 'poster' && hasImg ? ' lay-poster' : '') + (th.soft ? ' soft' : '');
+    sl.className = 'sl' + (hasImg ? '' : ' text') + (th.layout === 'poster' && hasImg && !th.area ? ' lay-poster' : '') + (th.area ? ' lay-custom' : '') + (th.soft ? ' soft' : '');
     sl.style.cssText = '--c:' + th.color + ';--a:' + th.accent + ';--ai:' + th.ink + ';--bg:' + th.bg +
                        ';--card:' + th.card + ';--bri:' + th.bright;
     sl.innerHTML = html(item, th);
     box.appendChild(sl);
+    if (th.area) place(sl, th, hasImg);
     fit(box, sl);
     if (!box.__slResize) {
       box.__slResize = true;

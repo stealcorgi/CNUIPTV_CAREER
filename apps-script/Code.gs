@@ -20,8 +20,8 @@ var APP = {
               '적합', '판단이유', '확인필요', '근거', '등록시각', '승인시각', '처리자', '수정횟수', '프롬프트버전', '토큰수', '템플릿'],
     tv:      ['코드', '이름', '위치', '부서', '마지막신호', '상태', '알림보냄', '플레이어버전'],
     dept:    ['부서', '담당메일', '접속코드', '자동승인', '기본TV', '기본템플릿'],
-    source:  ['ID', '부서', '이름', '주소', '방식', 'TV', '상태', '본글목록', '마지막확인', '마지막결과', '연속실패', '등록시각'],
-    template:['ID', '이름', '부서', '기반', '배경', '글자색', '강조색', '배치', '등록시각'],
+    source:  ['ID', '부서', '이름', '주소', '방식', 'TV', '상태', '본글목록', '마지막확인', '마지막결과', '연속실패', '등록시각', '확인시각', '요일', '최근일수'],
+    template:['ID', '이름', '부서', '기반', '배경', '글자색', '강조색', '배치', '등록시각', '영역', '포스터영역', '바탕색', 'AI판단'],
     log:     ['시각', '단계', '콘텐츠ID', '내용', '소요ms', '토큰수', '결과'],
     eval:    ['평가ID', '원문주소', '정답_적합', '정답_제목', '정답_종료일', '버전', 'AI_적합', 'AI_제목', 'AI_종료일', '적합일치', '종료일일치', '실행회차', '시각']
   },
@@ -97,7 +97,7 @@ function installTriggers_() {
   ScriptApp.newTrigger('dailyCleanup').timeBased().everyDays(1).atHour(0).nearMinute(10).create();
   ScriptApp.newTrigger('checkMail').timeBased().everyMinutes(10).create();
   ScriptApp.newTrigger('checkTvs').timeBased().everyMinutes(30).create();
-  ScriptApp.newTrigger('watchBoards').timeBased().everyDays(1).atHour(8).nearMinute(30).create();
+  ScriptApp.newTrigger('watchBoards').timeBased().everyMinutes(15).create();   // 게시판마다 정한 시각이 지났는지 15분마다 확인
 }
 
 function randomCode_(n) {
@@ -239,10 +239,13 @@ function templateMap_() {
   var m = {};
   readAll_('template').forEach(function (t) {
     m[t.ID] = { id: t.ID, name: t['이름'], dept: t['부서'], base: t['기반'] || 'navy', bg: t['배경'],
-                color: t['글자색'], accent: t['강조색'], layout: t['배치'] || 'split' };
+                color: t['글자색'], accent: t['강조색'], layout: t['배치'] || 'split', bgColor: t['바탕색'] || '',
+                area: parseJson_(t['영역']), posterArea: parseJson_(t['포스터영역']) };
   });
   return m;
 }
+
+function parseJson_(v) { try { return v ? JSON.parse(v) : null; } catch (e) { return null; } }
 
 function toSlide_(c, tmap) {
   var tp = String(c['템플릿'] || '').trim();
@@ -335,8 +338,8 @@ function templatesFor_(u) {
 function apiSaveTemplate(code, t) {
   var u = auth_(code);
   if (!t || !String(t.name || '').trim()) throw new Error('템플릿 이름을 입력해 주세요');
-  var bg = '';
-  if (t.file && t.file.data) {
+  var bg = t.bgId || '';
+  if (!bg && t.file && t.file.data) {
     var blob = Utilities.newBlob(Utilities.base64Decode(t.file.data), t.file.mime, t.file.name);
     if (!/^image\//.test(blob.getContentType())) throw new Error('배경은 그림 파일(JPG·PNG)만 됩니다');
     bg = savePoster_(blob, '템플릿_' + t.name);
@@ -344,7 +347,9 @@ function apiSaveTemplate(code, t) {
   var id = 'T' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss');
   append_('template', { 'ID': id, '이름': String(t.name).trim().slice(0, 20), '부서': u.role === 'admin' ? (t.dept || '전체') : u.dept,
                         '기반': t.base || 'navy', '배경': bg, '글자색': t.color || '', '강조색': t.accent || '',
-                        '배치': t.layout || 'split', '등록시각': now_() });
+                        '배치': t.layout || 'split', '등록시각': now_(), '바탕색': t.bgColor || '',
+                        '영역': t.area ? JSON.stringify(t.area) : '', '포스터영역': t.posterArea ? JSON.stringify(t.posterArea) : '',
+                        'AI판단': t.reason || '' });
   log_('템플릿', '', u.name + ' 템플릿 추가: ' + t.name, '', '', '완료');
   return templatesFor_(u);
 }

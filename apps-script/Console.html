@@ -69,6 +69,10 @@
   .watch input { width:20px; height:20px; margin-top:2px; }
   .src { padding:8px 0; border-bottom:1px solid var(--line); display:flex; gap:10px; align-items:center; }
   .src .body { flex:1; min-width:0; } .src .u { font-size:12px; color:var(--muted); word-break:break-all; }
+  .wopt { display:none; gap:10px; align-items:center; flex-wrap:wrap; margin:8px 0 0 28px; font-size:15px; }
+  .wopt input, .wopt select { width:auto; padding:7px 9px; border:1px solid var(--line); border-radius:8px; font:inherit; }
+  .wopt input[type=number] { width:70px; }
+  .ai-read { border:2px dashed #b9c6dd; border-radius:12px; padding:14px; background:#fff; margin-top:8px; }
   #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#0b1f3a; color:#fff; padding:12px 20px; border-radius:12px; display:none; z-index:9; }
 </style>
 </head>
@@ -104,7 +108,13 @@
       <div id="fileName" class="hint"></div>
       <div class="row" style="margin-top:12px"><input type="text" id="link" placeholder="또는 홍보 글 주소(링크)를 붙여 넣기"></div>
       <label class="watch"><input type="checkbox" id="watch"><span><b>이 주소는 게시판이에요 — 매일 아침 새 글을 자동으로 가져와 주세요</b><br>
-        <span class="hint" style="margin:0">평일 8시 30분마다 새 글을 확인해 초안을 만들고 승인 메일을 보냅니다. 학교 로그인이 필요한 포털 게시판도 등록할 수 있어요.</span></span></label>
+        <span class="hint" style="margin:0">정한 시각마다 새 글을 확인해 초안을 만들고 승인 메일을 보냅니다. 학교 로그인이 필요한 포털 게시판도 등록할 수 있어요.</span></span></label>
+      <div class="wopt" id="wopt">
+        <span>확인 시각</span><input type="time" id="wTime" value="08:30" step="900">
+        <select id="wDays"><option value="평일">평일만</option><option value="매일">매일 (주말 포함)</option></select>
+        <span>최근</span><input type="number" id="wRecent" value="7" min="1" max="90"><span>일 이내 글을 홍보</span>
+        <span class="hint" style="margin:0;width:100%">문장에 「매일 오후 2시」「최근 3주」처럼 쓰면 자동으로 채워져요. 마감이 지난 글은 빼고, 송출은 항상 승인 후에 됩니다.</span>
+      </div>
       <div style="margin-top:12px"><textarea id="text" placeholder="또는 한 문장으로 말하기 — 예: 「겨울 취업캠프 모집 공고 TV1에 다음 주 금요일까지 띄워 줘」, 「취업캠프 송출 내려 줘」"></textarea></div>
       <button class="primary" id="goBtn" style="width:100%;margin-top:12px;padding:14px;font-size:18px">AI에게 맡기기</button>
       <p class="hint">파일·링크가 있으면 슬라이드 초안을 만들고, 문장만 있으면 명령으로 알아듣습니다. 실제 송출은 항상 [확인]을 눌러야 시작됩니다.</p>
@@ -115,20 +125,25 @@
 
     <div class="card"><b>📡 매일 자동으로 확인하는 게시판</b>
       <div id="srcList"></div>
-      <p class="hint">추가하려면 위 칸에 게시판 <b>목록</b> 주소를 넣고 "매일 아침 새 글을 자동으로" 를 체크한 뒤 [AI에게 맡기기]. 한 문장으로 「이 게시판 매일 확인해 줘 https://…」 라고 해도 됩니다.</p></div>
+      <p class="hint">추가하려면 위 칸에 게시판 <b>목록</b> 주소를 넣고 "매일 아침 새 글을 자동으로" 를 체크한 뒤 [AI에게 맡기기]. 한 문장으로 「이 게시판 매일 오후 2시에 확인해서 최근 3주 글 홍보해 줘 https://…」 라고 해도 됩니다.</p></div>
 
     <details class="card" id="tplBox"><summary><b>🎨 템플릿 (TV 화면 디자인)</b> <span class="hint">— 고르거나 우리 부서 것을 만들 수 있어요</span></summary>
       <p class="hint">파란 테두리 = 우리 부서 기본 템플릿. 새 초안은 이 템플릿으로 만들어지고, 초안마다 바꿀 수도 있어요.</p>
       <div class="tgal" id="tplGal"></div>
       <div class="card" style="margin-top:14px;background:#fafcff">
         <b>+ 우리 부서 템플릿 만들기</b>
+        <div class="ai-read"><b>📄 템플릿 파일 올리기 — AI가 읽고 자동으로 맞춰요</b>
+          <p class="hint">부서 로고·띠가 들어간 배경 그림, 예전에 쓰던 홍보 화면, PDF·PPT 첫 장 모두 됩니다. AI가 빈 자리를 찾아 글자·포스터 칸을 놓고 색을 맞춥니다.</p>
+          <input type="file" id="tAuto" accept="image/*,application/pdf,.ppt,.pptx">
+          <div id="tAutoMsg" class="why" style="display:none"></div></div>
+        <p class="hint" style="margin-top:12px">또는 직접 정하기:</p>
         <div class="grid" style="margin-top:8px">
           <div><div class="preview" id="tplPrev"></div><p class="hint">미리보기 (예시 문구)</p></div>
           <div class="f">
             <label>이름</label><input type="text" id="tName" placeholder="예: 진로취업 겨울 테마">
             <label>배경 그림 (선택, 가로 16:9 JPG·PNG)</label><input type="file" id="tFile" accept="image/*">
             <div class="row"><div><label>바탕</label><select id="tBase" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--line)"></select></div>
-              <div><label>배치</label><select id="tLayout" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--line)"><option value="split">글자 크게 (기본)</option><option value="poster">포스터 크게</option></select></div></div>
+              <div><label>배치</label><select id="tLayout" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--line)"><option value="split">글자 크게 (기본)</option><option value="poster">포스터 크게</option><option value="custom" disabled>AI 맞춤 (파일 올리면)</option></select></div></div>
             <div class="row"><div><label>글자색</label><input type="color" id="tColor" value="#ffffff" style="width:100%;height:42px"></div>
               <div><label>강조색 (제목 띠·버튼)</label><input type="color" id="tAccent" value="#ffc845" style="width:100%;height:42px"></div></div>
             <button class="primary" id="tSave" style="width:100%;margin-top:12px">이 템플릿 저장</button>
@@ -155,7 +170,7 @@
 <div id="toast"></div>
 
 <script>
-var CODE = '', USER = null, TVS = [], TEMPLATES = [], TFILE = null, STATE = null, FILE = null, PENDING = null, BASE = '<?= playerBase ?>';
+var CODE = '', USER = null, TVS = [], TEMPLATES = [], TFILE = null, AUTO = null, STATE = null, FILE = null, PENDING = null, BASE = '<?= playerBase ?>';
 var $ = function (id) { return document.getElementById(id); };
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function toast(t) { var el = $('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(el._t); el._t = setTimeout(function () { el.style.display = 'none'; }, 3500); }
@@ -245,8 +260,8 @@ $('goBtn').onclick = function () {
   var link = $('link').value.trim(), text = $('text').value.trim();
   $('answer').style.display = 'none'; $('draft').innerHTML = '';
   if (!FILE && !link && /https?:\/\//.test(text)) { link = text.match(/https?:\/\/\S+/)[0]; }
-  if (link && !FILE && !$('watch').checked && /매일|아침마다|자동으로|새 ?글/.test(text)) $('watch').checked = true;
-  if (link && $('watch').checked) return watch(link, text.replace(link, '').replace(/(매일|아침마다|자동으로|새 ?글|확인해 ?줘|가져와 ?줘|게시판)/g, '').trim());
+  if (link && !FILE && !$('watch').checked && /매일|아침마다|자동으로|새 ?글|이내/.test(text)) { $('watch').checked = true; fillWatch(text); }
+  if (link && $('watch').checked) return watch(link, watchName(text.replace(link, '')));
   if (!FILE && !link) {
     if (!text) return toast('포스터, 링크, 문장 중 하나를 넣어 주세요');
     return command(text);
@@ -268,17 +283,46 @@ $('goBtn').onclick = function () {
     .then(function () { $('goBtn').disabled = false; });
 };
 
+/* 게시판 자동 확인: 문장에서 시각·요일·기간 읽기 (예: 매일 오후 2시, 최근 3주) */
+function parseWatch(t) {
+  var o = {}, m;
+  if ((m = t.match(/(오전|오후|아침|저녁|밤)?\s*(\d{1,2})\s*시\s*(반|(\d{1,2})\s*분)?/))) {
+    var h = +m[2], mi = m[3] === '반' ? 30 : (+m[4] || 0);
+    if (/오후|저녁|밤/.test(m[1] || '') && h < 12) h += 12;
+    o.time = ('0' + h).slice(-2) + ':' + ('0' + mi).slice(-2);
+  } else if ((m = t.match(/(\d{1,2}):(\d{2})/))) o.time = ('0' + m[1]).slice(-2) + ':' + m[2];
+  if (/주말|토요일|일요일|매일매일|하루도/.test(t)) o.days = '매일';
+  else if (/평일/.test(t)) o.days = '평일';
+  if ((m = t.match(/(\d+)\s*(주|일|개월|달)\s*(이내|안|동안|간|전|치|까지)?/)) && !/매일/.test(m[0])) {
+    o.recent = +m[1] * ({ '주': 7, '일': 1, '개월': 30, '달': 30 })[m[2]];
+  }
+  return o;
+}
+function fillWatch(t) {
+  var o = parseWatch(t || '');
+  if (o.time) $('wTime').value = o.time;
+  if (o.days) $('wDays').value = o.days;
+  if (o.recent) $('wRecent').value = Math.min(90, o.recent);
+}
+function watchName(t) {
+  return t.replace(/\d{1,2}:\d{2}|[,.!?]/g, ' ').replace(/(매일|아침마다|확인|자동으로|새 ?글|확인해서|확인해 ?줘|가져와 ?줘|홍보해 ?줘|홍보|게시판|이내|최근|게시물|주말 ?포함|평일|이|글|오전|오후|아침|저녁|\d+\s*(시|분|주|일|개월|달)|반|에|을|를)/g, ' ')
+          .replace(/\s+/g, ' ').trim().slice(0, 20);
+}
+$('watch').onchange = function () { $('wopt').style.display = this.checked ? 'flex' : 'none'; if (this.checked) fillWatch($('text').value); };
+$('text').addEventListener('input', function () { if ($('watch').checked) fillWatch(this.value); });
+
 /* 게시판 자동 확인 등록 */
 function watch(link, name) {
   $('goBtn').disabled = true;
-  $('steps').style.display = ''; $('steps').innerHTML = '<li class="now">게시판 목록을 읽고 게시글을 찾고 있어요 (30초쯤 걸려요)</li>';
-  call('apiWatch', CODE, link, name.slice(0, 20), '').then(function (r) {
+  var opt = { time: $('wTime').value, days: $('wDays').value, recent: +$('wRecent').value || 7 };
+  $('steps').style.display = ''; $('steps').innerHTML = '<li class="now">게시판 목록을 읽고, 최근 ' + opt.recent + '일 글을 초안으로 만들고 있어요 (글이 많으면 2~3분)</li>';
+  call('apiWatch', CODE, link, name, '', opt).then(function (r) {
     $('steps').style.display = 'none';
     var a = $('answer'); a.style.display = '';
     a.innerHTML = (r.kind === 'login' ? '🔒 ' : r.kind === 'exists' ? 'ℹ ' : '✓ ') + esc(r.message) +
       (r.latest && r.latest.length ? '<div class="hint" style="margin-top:6px">찾은 최신 글: ' + r.latest.map(function (p) { return esc(p.title) + (p.date ? ' (' + esc(p.date.slice(5)) + ')' : ''); }).join(' · ') + '</div>' : '');
     (r.cards || []).forEach(function (c) { if (c.status === '승인대기') $('draft').appendChild(editor(c, true)); });
-    $('link').value = ''; $('text').value = ''; $('watch').checked = false;
+    $('link').value = ''; $('text').value = ''; $('watch').checked = false; $('wopt').style.display = 'none';
     refresh();
   }).catch(function (e) { $('steps').style.display = 'none'; err(e); }).then(function () { $('goBtn').disabled = false; });
 }
@@ -372,9 +416,19 @@ var SAMPLE = { title: '2026 겨울방학 취업역량 집중 캠프', lines: ['3
 function drawSources(list) {
   $('srcList').innerHTML = (list || []).filter(function (x) { return x.status === '사용'; }).map(function (x) {
     return '<div class="src"><span class="chip ' + (x.type === '로그인' ? '' : 'on') + '">' + (x.type === '로그인' ? '🔒 포털' : '공개') + '</span><div class="body"><b>' + esc(x.name) + '</b> ' +
-      '<span class="meta">' + esc(x.lastChecked ? String(x.lastChecked).slice(5, 16) + ' · ' : '') + esc(x.lastResult || '') + '</span><div class="u">' + esc(x.url) + '</div></div>' +
+      '<span class="chip">' + esc(x.days + ' ' + x.time + ' · 최근 ' + x.recent + '일') + '</span>' +
+      '<span class="meta">' + esc(x.lastChecked ? String(x.lastChecked).slice(5, 16) + ' · ' : '') + esc(x.lastResult || '') + '</span><div class="u">' + esc(x.url) + '</div>' +
+      '<div class="wopt" id="we-' + x.id + '" style="margin-left:0"><input type="time" step="900" value="' + esc(x.time) + '">' +
+        '<select><option value="평일"' + (x.days === '평일' ? ' selected' : '') + '>평일만</option><option value="매일"' + (x.days === '매일' ? ' selected' : '') + '>매일</option></select>' +
+        '<span>최근</span><input type="number" min="1" max="90" value="' + esc(x.recent) + '"><span>일</span>' +
+        '<button class="primary" style="padding:5px 12px" onclick="saveWatch(\'' + x.id + '\')">저장</button></div></div>' +
+      '<button style="padding:4px 10px;font-size:13px" onclick="var e=document.getElementById(\'we-' + x.id + '\');e.style.display=e.style.display===\'flex\'?\'none\':\'flex\'">시각·기간</button>' +
       '<button class="danger" style="padding:4px 10px;font-size:13px" onclick="stopWatch(\'' + x.id + '\')">중지</button></div>';
   }).join('') || '<p class="hint">아직 없어요.</p>';
+}
+function saveWatch(id) {
+  var e = $('we-' + id), i = e.querySelectorAll('input'), opt = { time: i[0].value, days: e.querySelector('select').value, recent: +i[1].value };
+  call('apiUpdateWatch', CODE, id, opt).then(function (s) { draw(s); toast('바꿨어요: ' + opt.days + ' ' + opt.time + ', 최근 ' + opt.recent + '일'); }).catch(err);
 }
 function stopWatch(id) { if (!confirm('이 게시판 자동 확인을 멈출까요?')) return; call('apiStopWatch', CODE, id).then(function (s) { draw(s); toast('멈췄어요'); }).catch(err); }
 
@@ -398,7 +452,24 @@ function drawTemplates() {
 (function () {
   var bs = $('tBase');
   bs.innerHTML = '<option value="navy">남색</option><option value="green">초록</option><option value="light">밝은 흰색</option>';
-  function cur() { return { base: bs.value, color: $('tColor').value, accent: $('tAccent').value, layout: $('tLayout').value, bg: TFILE ? TFILE.url : '' }; }
+  function cur() {
+    var t = { base: bs.value, color: $('tColor').value, accent: $('tAccent').value, layout: $('tLayout').value, bg: TFILE ? TFILE.url : '' };
+    if (AUTO && t.layout === 'custom') { t.area = AUTO.area; t.posterArea = AUTO.posterArea; t.bgColor = AUTO.bgColor; if (!TFILE && AUTO.bgId) t.bg = AUTO.bgId; }
+    return t;
+  }
+  $('tAuto').onchange = function () {
+    var f = this.files[0], box = $('tAutoMsg'); if (!f) return;
+    if (f.size > 15 * 1024 * 1024) { this.value = ''; return toast('파일은 15MB 이하로 골라 주세요'); }
+    box.style.display = ''; box.textContent = 'AI가 템플릿을 읽고 글자·포스터 자리를 찾고 있어요… (10~20초)';
+    readFile(f).then(function (x) { return call('apiReadTemplate', CODE, x); }).then(function (a) {
+      AUTO = a; TFILE = null; $('tFile').value = '';
+      $('tName').value = a.name; bs.value = a.base; $('tColor').value = a.color; $('tAccent').value = a.accent;
+      var o = $('tLayout').querySelector('[value=custom]'); o.disabled = false; $('tLayout').value = 'custom';
+      box.innerHTML = '<b>' + (a.kind === 'frame' ? '배경 틀로 사용' : '디자인 예시로 보고 색·배치만 따름') + '</b>\n' + esc(a.reason) +
+        '\n<span class="hint">미리보기를 보고 색을 고쳐도 되고, 괜찮으면 [이 템플릿 저장]을 누르세요.</span>';
+      show();
+    }).catch(function (e) { box.textContent = '⚠ ' + (e.message || e); });
+  };
   function show() { preview($('tplPrev'), Object.assign({}, SAMPLE, { template: cur() })); }
   bs.onchange = function () { $('tColor').value = bs.value === 'light' ? '#14213d' : '#ffffff'; show(); };
   ['tColor', 'tAccent', 'tLayout'].forEach(function (k) { $(k).oninput = show; $(k).onchange = show; });
@@ -411,8 +482,10 @@ function drawTemplates() {
   $('tSave').onclick = function () {
     var name = $('tName').value.trim(); if (!name) return toast('템플릿 이름을 넣어 주세요');
     var t = cur(); delete t.bg; t.name = name; if (TFILE) t.file = { name: TFILE.name, mime: TFILE.mime, data: TFILE.data };
+    else if (AUTO && t.layout === 'custom' && AUTO.bgId) t.bgId = AUTO.bgId;
+    if (AUTO && t.layout === 'custom') t.reason = AUTO.reason;
     this.disabled = true; var btn = this;
-    call('apiSaveTemplate', CODE, t).then(function (l) { TEMPLATES = l; drawTemplates(); $('tName').value = ''; $('tFile').value = ''; TFILE = null; toast('저장했어요. 위 목록에서 [기본으로]를 누르면 새 초안에 쓰여요.'); })
+    call('apiSaveTemplate', CODE, t).then(function (l) { TEMPLATES = l; drawTemplates(); $('tName').value = ''; $('tFile').value = ''; TFILE = null; AUTO = null; $('tAuto').value = ''; $('tAutoMsg').style.display = 'none'; $('tLayout').value = 'split'; toast('저장했어요. 위 목록에서 [기본으로]를 누르면 새 초안에 쓰여요.'); })
       .catch(err).then(function () { btn.disabled = false; });
   };
 })();

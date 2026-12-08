@@ -6,7 +6,7 @@
  *   모든 단계는 '로그' 탭에 시간·토큰과 함께 남는다(설명서의 활용과정·검증 근거).
  */
 
-var PROMPT_VERSION = 'v1.2';   // v1.1: 본문 이미지까지 읽기, 확인필요 항목 한글 표시 / v1.2: 게시판 자동 확인(목록 추출 프롬프트 ②)
+var PROMPT_VERSION = 'v1.3';   // v1.1: 본문 이미지까지 읽기, 확인필요 항목 한글 표시 / v1.2: 게시판 자동 확인(목록 추출 프롬프트 ②) / v1.3: 확인 시각·기간 지정, 템플릿 파일 읽기(프롬프트 ④)
 var GEMINI_MODEL = 'gemini-3.5-flash';   // 2026-12-08 확인: 2.5-flash 는 신규 사용자 사용 불가(404)
 
 /* ---------- 프롬프트 ① 판단·추출 ---------- */
@@ -70,7 +70,10 @@ var COMMAND_TOOLS = [{
       parameters: { type: 'OBJECT', properties: { content_id: { type: 'STRING' }, end_date: { type: 'STRING' } }, required: ['content_id', 'end_date'] } },
     { name: 'watch_board', description: '게시판 주소를 등록해 매일 아침 새 글을 자동으로 확인한다',
       parameters: { type: 'OBJECT', properties: { url: { type: 'STRING' }, name: { type: 'STRING' },
-        tv_codes: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['url'] } },
+        tv_codes: { type: 'ARRAY', items: { type: 'STRING' } },
+        check_time: { type: 'STRING', description: '매일 확인할 시각 HH:MM (24시간). 말하지 않았으면 08:30' },
+        every_day: { type: 'BOOLEAN', description: '주말에도 확인하면 true, 평일만이면 false(기본)' },
+        recent_days: { type: 'INTEGER', description: '며칠 이내 게시물을 홍보할지. 예: 3주 → 21. 말하지 않았으면 7' } }, required: ['url'] } },
     { name: 'show_status', description: 'TV별로 지금 송출 중인 목록을 보여 준다',
       parameters: { type: 'OBJECT', properties: { tv_code: { type: 'STRING' } } } },
     { name: 'ask_user', description: '요청이 모호할 때 직원에게 되묻는다',
@@ -388,7 +391,9 @@ function describeCall_(u, call) {
     case 'extend_content':
       return { kind: 'confirm', call: call, text: '「' + c['제목'] + '」 종료일을 ' + a.end_date + '(으)로 바꿀까요?' };
     case 'watch_board':
-      return { kind: 'confirm', call: call, text: (a.name ? '「' + a.name + '」 ' : '') + a.url + '\n이 게시판을 매일 아침 8시 30분에 확인해서, 새 글이 있으면 TV용 초안을 만들어 승인 요청할까요?' };
+      var o = watchOpt_({ time: a.check_time, days: a.every_day ? '매일' : '평일', recent: a.recent_days });
+      return { kind: 'confirm', call: call, text: (a.name ? '「' + a.name + '」 ' : '') + a.url + '\n이 게시판을 ' + o.days + ' ' + o.time +
+               '에 확인해서, 최근 ' + o.recent + '일 이내 글을 TV용 초안으로 만들어 승인 요청할까요?\n(지금 바로 최근 ' + o.recent + '일 글부터 만듭니다. 마감이 지난 글은 뺍니다.)' };
     case 'show_status':
       var st = apiState_(u), lines = st.live.filter(function (x) { return !a.tv_code || tvMatch_(x.tvs, a.tv_code); })
         .map(function (x) { return '· ' + x.title + ' (~' + x.end + ', ' + (x.tvs || '전체') + ')'; });
@@ -406,7 +411,11 @@ function apiState_(u) {
 
 /* 2단계: 사람이 [확인]을 누르면 실행 */
 function apiRunCommand(code, call) {
-  if (call.name === 'watch_board') { var w = apiWatch(code, call.args.url, call.args.name, (call.args.tv_codes || []).join(',')); return { watch: w, state: apiState(code) }; }
+  if (call.name === 'watch_board') {
+    var g = call.args;
+    var w = apiWatch(code, g.url, g.name, (g.tv_codes || []).join(','), { time: g.check_time, days: g.every_day ? '매일' : '평일', recent: g.recent_days });
+    return { watch: w, state: apiState(code) };
+  }
   var u = auth_(code), a = call.args || {}, c = findContent_(a.content_id);
   if (!c || !visible_(u, c)) throw new Error('콘텐츠를 찾을 수 없습니다');
   if (call.name === 'schedule_content') {
@@ -472,37 +481,51 @@ function listPosts_(url) {
 
 function sourcesFor_(u) {
   return readAll_('source').filter(function (s) { return u.role === 'admin' || s['부서'] === u.dept; }).map(function (s) {
+    var o = watchOpt_({ time: s['확인시각'], days: s['요일'], recent: s['최근일수'] });
     return { id: s.ID, name: s['이름'], url: s['주소'], type: s['방식'], dept: s['부서'], status: s['상태'], tvs: s['TV'],
-             lastChecked: s['마지막확인'], lastResult: s['마지막결과'] };
+             lastChecked: s['마지막확인'], lastResult: s['마지막결과'], time: o.time, days: o.days, recent: o.recent };
   });
 }
 
-/* 게시판 등록. 공개 게시판은 지금 한 번 읽어 보고, 최근 7일 안의 글 3개까지는 바로 초안으로 만든다. */
-function apiWatch(code, url, name, tvs) {
-  var u = auth_(code);
+/* 확인 시각·요일·기간 정리: 시각은 15분 단위, 기간은 1~90일 */
+function watchOpt_(o) {
+  o = o || {};
+  var t = String(o.time instanceof Date ? Utilities.formatDate(o.time, 'Asia/Seoul', 'HH:mm') : (o.time || '')).match(/(\d{1,2}):(\d{2})/);
+  var h = t ? Math.min(23, +t[1]) : 8, m = t ? Math.min(45, Math.round(+t[2] / 15) * 15) : 30;
+  if (m === 60) m = 45;
+  var r = Math.round(+o.recent || 7);
+  return { time: ('0' + h).slice(-2) + ':' + ('0' + m).slice(-2), days: o.days === '매일' ? '매일' : '평일', recent: Math.max(1, Math.min(90, r)) };
+}
+
+/* 게시판 등록. 공개 게시판은 지금 한 번 읽어 보고, 정한 기간(최근 N일) 안의 글은 바로 초안으로 만든다(최대 10건). */
+function apiWatch(code, url, name, tvs, opt) {
+  var u = auth_(code), o = watchOpt_(opt);
   url = String(url || '').trim();
   if (!/^https?:\/\//.test(url)) throw new Error('게시판 주소(https://…)를 넣어 주세요');
   var dup = null;
   readAll_('source').forEach(function (s) { if (s['주소'] === url && s['상태'] === '사용') dup = s; });
-  if (dup) return { kind: 'exists', message: '이미 매일 확인하고 있는 게시판이에요 (' + dup['이름'] + ').' };
+  if (dup) return { kind: 'exists', message: '이미 매일 확인하고 있는 게시판이에요 (' + dup['이름'] + '). 아래 목록에서 시각·기간을 바꿀 수 있어요.' };
   var dept = u.dept || '진로취업', d = {};
   readAll_('dept').forEach(function (x) { if (x['부서'] === dept) d = x; });
   tvs = tvs || u.defaultTv || d['기본TV'] || '';
   var id = 'S' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss');
+  var when = o.days + ' ' + o.time + ', 최근 ' + o.recent + '일 이내 글';
 
   if (isLoginUrl_(url)) {
     append_('source', { 'ID': id, '부서': dept, '이름': name || '포털 게시판', '주소': url, '방식': '로그인', 'TV': tvs, '상태': '사용',
-                        '본글목록': '[]', '마지막결과': '사무실 PC 수집기가 확인 예정', '연속실패': 0, '등록시각': now_() });
-    log_('게시판 등록', '', u.name + ' 로그인 게시판 등록: ' + url, '', '', '로그인');
-    return { kind: 'login', message: '학교 로그인이 필요한 게시판이라, 사무실 PC의 수집기가 매일 아침 포털 로그인 상태로 확인합니다. ' +
+                        '본글목록': '[]', '마지막결과': '사무실 PC 수집기가 확인 예정', '연속실패': 0, '등록시각': now_(),
+                        '확인시각': o.time, '요일': o.days, '최근일수': o.recent });
+    log_('게시판 등록', '', u.name + ' 로그인 게시판 등록: ' + url + ' (' + when + ')', '', '', '로그인');
+    return { kind: 'login', message: '학교 로그인이 필요한 게시판이라, 사무실 PC의 수집기가 ' + when + '을 포털 로그인 상태로 확인합니다. ' +
              '로그인이 풀려 있으면 "포털 로그인 필요" 알림을 드려요.' };
   }
 
   var posts = listPosts_(url);
   if (!posts.length) throw new Error('이 주소에서 게시글 목록을 찾지 못했어요. 게시판 "목록" 페이지 주소인지 확인해 주세요.');
-  var weekAgo = addDays_(today_(), -7), recent = posts.filter(function (p) { return p.date && p.date >= weekAgo; }).slice(0, 3);
-  var cards = [];
-  recent.forEach(function (p) {
+  var since = addDays_(today_(), -o.recent), inRange = posts.filter(function (p) { return p.date && p.date >= since; });
+  var cards = [], t0 = Date.now();
+  inRange.slice(0, 10).forEach(function (p) {
+    if (Date.now() - t0 > 240000) return;          // Apps Script 6분 제한 안에서 끝내기
     try {
       var page = readLink_(p.url);
       if (page.error) return;
@@ -510,13 +533,30 @@ function apiWatch(code, url, name, tvs) {
                             body: page.text, files: page.images || [], tvs: tvs, template: d['기본템플릿'] || '' }));
     } catch (e) { log_('게시판 등록', '', p.url + ' 오류: ' + e, '', '', '실패'); }
   });
+  // 이번에 못 만든 기간 내 글(10건 초과)은 '본 글'로 치지 않아 다음 확인 때 이어서 만든다
+  var seen = posts.filter(function (p) { return !(p.date && p.date >= since) || cards.some(function (c) { return c.url === p.url; }); })
+                  .map(function (p) { return p.url; });
+  var waits = cards.filter(function (c) { return c.status === APP.STATUS.WAIT; }).length;
   append_('source', { 'ID': id, '부서': dept, '이름': name || '게시판', '주소': url, '방식': '공개', 'TV': tvs, '상태': '사용',
-                      '본글목록': JSON.stringify(posts.map(function (p) { return p.url; })), '마지막확인': now_(),
-                      '마지막결과': '등록: 글 ' + posts.length + '개 확인, 최근 글 ' + cards.length + '건 초안', '연속실패': 0, '등록시각': now_() });
-  log_('게시판 등록', '', u.name + ' 공개 게시판 등록: ' + url + ' (글 ' + posts.length + '개)', '', '', '사용');
+                      '본글목록': JSON.stringify(seen), '마지막확인': now_(),
+                      '마지막결과': '등록: 글 ' + posts.length + '개, 기간 내 ' + inRange.length + '건 → 초안 ' + waits + '건', '연속실패': 0, '등록시각': now_(),
+                      '확인시각': o.time, '요일': o.days, '최근일수': o.recent });
+  log_('게시판 등록', '', u.name + ' 공개 게시판 등록: ' + url + ' (글 ' + posts.length + '개, ' + when + ')', '', '', '사용');
   return { kind: 'public', count: posts.length, latest: posts.slice(0, 5), cards: cards,
-           message: '게시글 ' + posts.length + '개를 찾았어요. 앞으로 평일 아침 8시 30분마다 새 글을 확인합니다.' +
-                    (cards.length ? ' 최근 7일 글 ' + cards.length + '건은 지금 초안으로 만들었어요.' : '') };
+           message: '게시글 ' + posts.length + '개를 찾았어요. 최근 ' + o.recent + '일 이내 글은 ' + inRange.length + '건이고, ' +
+                    '그중 ' + waits + '건을 초안으로 만들었어요' + (cards.length > waits ? ' (' + (cards.length - waits) + '건은 마감이 지났거나 TV에 맞지 않아 뺌)' : '') +
+                    (inRange.length > cards.length ? '. 나머지 ' + (inRange.length - cards.length) + '건은 다음 확인 때 이어서 만들어요' : '') +
+                    '. 앞으로 ' + o.days + ' ' + o.time + '마다 새 글을 확인합니다.' };
+}
+
+/* 확인 시각·요일·기간 바꾸기 */
+function apiUpdateWatch(code, id, opt) {
+  var u = auth_(code), hit = null, o = watchOpt_(opt);
+  readAll_('source').forEach(function (s) { if (s.ID === id) hit = s; });
+  if (!hit || (u.role !== 'admin' && hit['부서'] !== u.dept)) throw new Error('게시판을 찾을 수 없습니다');
+  update_('source', hit._row, { '확인시각': o.time, '요일': o.days, '최근일수': o.recent });
+  log_('게시판 설정', '', u.name + ' ' + hit['이름'] + ' → ' + o.days + ' ' + o.time + ', 최근 ' + o.recent + '일', '', '', '변경');
+  return apiState(code);
 }
 
 function apiStopWatch(code, id) {
@@ -528,23 +568,32 @@ function apiStopWatch(code, id) {
   return apiState(code);
 }
 
-/* 평일 08:30 트리거: 등록된 공개 게시판의 새 글 → 초안 → 승인 요청 메일 (로그인 게시판은 사무실 PC 수집기 담당) */
+/* 15분마다 트리거: 게시판마다 정한 요일·시각이 지났고 오늘 아직 안 봤으면 새 글 → 초안 → 승인 요청 메일
+   (로그인 게시판은 사무실 PC 수집기 담당) */
 function watchBoards() {
-  var dow = +Utilities.formatDate(new Date(), 'Asia/Seoul', 'u');
-  if (dow > 5) return;
-  var budget = 15, made = [], keys = {}, depts = {};
+  var now = new Date(), dow = +Utilities.formatDate(now, 'Asia/Seoul', 'u'), hm = Utilities.formatDate(now, 'Asia/Seoul', 'HH:mm');
+  var today = today_(), due = readAll_('source').filter(function (s) {
+    if (s['방식'] !== '공개' || s['상태'] !== '사용') return false;
+    var o = watchOpt_({ time: s['확인시각'], days: s['요일'], recent: s['최근일수'] });
+    if (o.days === '평일' && dow > 5) return false;
+    var last = String(s['마지막확인'] || '');
+    return hm >= o.time && !(last.slice(0, 10) === today && last.slice(11, 16) >= o.time);
+  });
+  if (!due.length) return;
+  var budget = 15, made = [], keys = {}, depts = {}, t0 = Date.now();
   readAll_('content').forEach(function (c) { if (c['원문키']) keys[c['원문키']] = 1; });
   readAll_('dept').forEach(function (d) { depts[d['부서']] = d; });
-  readAll_('source').forEach(function (s) {
-    if (s['방식'] !== '공개' || s['상태'] !== '사용') return;
-    var seen = parseSeen_(s['본글목록']), result;
+  due.forEach(function (s) {
+    if (Date.now() - t0 > 270000) return;          // 남은 게시판은 15분 뒤 다음 실행에서
+    var o = watchOpt_({ time: s['확인시각'], days: s['요일'], recent: s['최근일수'] });
+    var seen = parseSeen_(s['본글목록']);
     try {
       var posts = listPosts_(s['주소']), fresh = posts.filter(function (p) { return seen.indexOf(p.url) < 0 && !keys[p.url]; });
-      var old = addDays_(today_(), -14), n = 0;
+      var since = addDays_(today, -o.recent), n = 0, left = 0;
       fresh.forEach(function (p) {
-        seen.push(p.url);
-        if (budget <= 0 || (p.date && p.date < old)) return;
-        budget--;
+        if (p.date && p.date < since) { seen.push(p.url); return; }        // 기간 밖 글은 홍보하지 않음
+        if (budget <= 0 || Date.now() - t0 > 270000) { left++; return; }  // 다 못 하면 다음에 이어서
+        budget--; seen.push(p.url);
         try {
           var page = readLink_(p.url);
           if (page.error) return;
@@ -554,8 +603,8 @@ function watchBoards() {
           keys[p.url] = 1; n++;
         } catch (e) { log_('게시판 확인', '', p.url + ' 오류: ' + e, '', '', '실패'); }
       });
-      result = '새 글 ' + fresh.length + '건, 초안 ' + n + '건';
-      update_('source', s._row, { '본글목록': JSON.stringify(seen.slice(-300)), '마지막확인': now_(), '마지막결과': result, '연속실패': 0 });
+      update_('source', s._row, { '본글목록': JSON.stringify(seen.slice(-300)), '마지막확인': now_(),
+                                  '마지막결과': '새 글 ' + fresh.length + '건, 초안 ' + n + '건' + (left ? ', 다음에 ' + left + '건' : ''), '연속실패': 0 });
     } catch (e) {
       var fails = (+s['연속실패'] || 0) + 1;
       update_('source', s._row, { '마지막확인': now_(), '마지막결과': '실패: ' + String(e.message || e).slice(0, 80), '연속실패': fails });
@@ -564,5 +613,76 @@ function watchBoards() {
   });
   var waits = made.filter(function (c) { return c.status === APP.STATUS.WAIT; });
   if (waits.length) sendApprovalMail_(waits, made.length - waits.length);
-  log_('게시판 확인', '', '초안 ' + made.length + '건 (승인대기 ' + waits.length + ')', '', '', '정상');
+  if (made.length) log_('게시판 확인', '', '초안 ' + made.length + '건 (승인대기 ' + waits.length + ')', '', '', '정상');
+}
+
+/* ================= 템플릿 파일 읽기 (프롬프트 ④) ================= */
+var TEMPLATE_PROMPT = [
+  '너는 대학 홍보 TV 화면(가로 16:9, 1920×1080) 디자이너다. 올린 그림은 한 부서가 쓰고 싶은 "템플릿"이다.',
+  '이 템플릿 위에 [제목·핵심 3줄·기간·장소·QR] 글자 칸과 [행사 포스터 그림] 칸을 얹을 자리를 정해라.',
+  '1) kind: 가로 화면이고 로고·띠·테두리·무늬만 있고 내용을 넣을 빈 곳이 있으면 "frame"(그림을 그대로 배경으로 씀).',
+  '   이미 다른 내용(글·사진)이 꽉 차 있는 디자인 예시이거나 세로 그림이면 "sample"(배경으로 쓰지 않고 색과 분위기만 따름).',
+  '2) text_area / poster_area: 화면 왼쪽 위를 0으로 한 퍼센트 x, y, w, h (0~100).',
+  '   frame: 로고·글자·장식과 겹치지 않는 가장 넓은 빈 곳. 두 칸은 서로 겹치지 않게. text_area 는 너비 30% 이상, 높이 55% 이상.',
+  '   빈 곳이 하나뿐이면 그곳을 text_area 로 하고 poster_area 는 w=0.',
+  '   sample: 그 디자인의 배치를 따르되, 특별한 배치가 없으면 text_area {53,6,44,88}, poster_area {3,6,47,88}.',
+  '3) bg_color: 바탕의 주된 색(#RRGGBB). sample 일 때 화면 바탕이 된다.',
+  '4) text_color: text_area 바탕 위에서 또렷하게 읽히는 글자색. accent: 디자인의 대표 강조색(분류 띠·점·항목명에 씀).',
+  '   accent 는 text_area 바탕과 충분히 대비되게 고른다.',
+  '5) base: text_area 바탕이 어두우면 "dark", 밝으면 "light".',
+  '6) name: 디자인을 설명하는 10자 이내 한국어 이름. reason: 무엇을 보고 이렇게 정했는지 2문장 이내.'
+].join('\n');
+
+var AREA_ = { type: 'OBJECT', properties: { x: { type: 'NUMBER' }, y: { type: 'NUMBER' }, w: { type: 'NUMBER' }, h: { type: 'NUMBER' } }, required: ['x', 'y', 'w', 'h'] };
+var TEMPLATE_SCHEMA = {
+  type: 'OBJECT',
+  properties: { kind: { type: 'STRING', enum: ['frame', 'sample'] }, name: { type: 'STRING' }, base: { type: 'STRING', enum: ['dark', 'light'] },
+                bg_color: { type: 'STRING' }, text_color: { type: 'STRING' }, accent: { type: 'STRING' },
+                text_area: AREA_, poster_area: AREA_, reason: { type: 'STRING' } },
+  required: ['kind', 'name', 'base', 'bg_color', 'text_color', 'accent', 'text_area', 'poster_area', 'reason']
+};
+
+/* 그림·PDF·PPT 파일 → 그림 한 장(PDF·PPT 는 첫 장) → AI가 글자·포스터 자리와 색을 정해 템플릿 초안으로 돌려준다(저장은 사람이 확인 후) */
+function apiReadTemplate(code, file) {
+  var u = auth_(code);
+  if (!file || !file.data) throw new Error('템플릿 파일을 골라 주세요');
+  var blob = Utilities.newBlob(Utilities.base64Decode(file.data), file.mime, file.name), img = blob;
+  if (!/^image\//.test(blob.getContentType())) {
+    if (!/pdf|presentation|powerpoint|officedocument/i.test(blob.getContentType() + file.name)) throw new Error('그림(JPG·PNG), PDF, PPT 파일만 읽을 수 있어요');
+    img = firstPageImage_(blob);
+  }
+  var t0 = Date.now();
+  var r = gemini_([{ inlineData: { mimeType: img.getContentType(), data: Utilities.base64Encode(img.getBytes()) } }, { text: '이 템플릿을 분석해 줘.' }],
+                  { system: TEMPLATE_PROMPT, schema: TEMPLATE_SCHEMA });
+  var a = JSON.parse(r.text);
+  function box(b) {
+    if (!b || !(b.w > 0)) return null;
+    var x = clamp_(b.x, 0, 95), y = clamp_(b.y, 0, 95);
+    return { x: x, y: y, w: clamp_(b.w, 5, 100 - x), h: clamp_(b.h, 5, 100 - y) };
+  }
+  var hex = function (v, d) { return /^#[0-9a-f]{6}$/i.test(v || '') ? v : d; };
+  var out = { name: String(a.name || '내 템플릿').slice(0, 20), kind: a.kind, base: a.base === 'light' ? 'light' : 'navy',
+              color: hex(a.text_color, a.base === 'light' ? '#14213d' : '#ffffff'), accent: hex(a.accent, '#ffd54a'),
+              bgColor: a.kind === 'sample' ? hex(a.bg_color, '') : '', area: box(a.text_area), posterArea: box(a.poster_area),
+              layout: 'custom', reason: a.reason || '', bgId: '' };
+  if (!out.area) out.area = { x: 53, y: 6, w: 44, h: 88 };
+  if (a.kind === 'frame') out.bgId = savePoster_(img, '템플릿_' + out.name);
+  log_('템플릿 읽기', '', u.name + ' ' + file.name + ' → ' + a.kind + ' / 글자칸 ' + JSON.stringify(out.area), Date.now() - t0, r.tokens, '완료');
+  return out;
+}
+
+function clamp_(v, lo, hi) { v = +v || 0; return Math.max(lo, Math.min(hi, Math.round(v * 10) / 10)); }
+
+/* PDF·PPT 첫 장을 그림으로: 드라이브에 잠깐 올려 썸네일(가로 1600px)을 받고 지운다 */
+function firstPageImage_(blob) {
+  var folder = DriveApp.getFolderById(prop_('POSTER_FOLDER_ID')), f = folder.createFile(blob);
+  try {
+    for (var i = 0; i < 8; i++) {
+      Utilities.sleep(i ? 2500 : 1500);
+      var res = UrlFetchApp.fetch('https://drive.google.com/thumbnail?id=' + f.getId() + '&sz=w1600',
+                                  { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true, followRedirects: true });
+      if (res.getResponseCode() === 200 && /^image\//.test(res.getHeaders()['Content-Type'] || res.getBlob().getContentType())) return res.getBlob().setName('template.png');
+    }
+    throw new Error('파일 첫 장을 그림으로 바꾸지 못했어요. 그림(PNG·JPG)으로 저장해서 올려 주세요.');
+  } finally { f.setTrashed(true); }
 }
