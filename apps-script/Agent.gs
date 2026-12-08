@@ -6,7 +6,7 @@
  *   모든 단계는 '로그' 탭에 시간·토큰과 함께 남는다(설명서의 활용과정·검증 근거).
  */
 
-var PROMPT_VERSION = 'v1';
+var PROMPT_VERSION = 'v1.1';   // v1.1: 본문 이미지까지 읽기, 확인필요 항목 한글 표시
 var GEMINI_MODEL = 'gemini-3.5-flash';   // 2026-12-08 확인: 2.5-flash 는 신규 사용자 사용 불가(404)
 
 /* ---------- 프롬프트 ① 판단·추출 ---------- */
@@ -179,11 +179,13 @@ function analyze_(input) {
 }
 
 function validate_(ai, input) {
-  var notes = [], needs = (ai.needs_check || []).slice(), suitable = !!ai.suitable, reason = ai.reason || '';
+  var KO = { title: '제목', lines: '핵심 내용', period: '기간', end_date: '마감일', target: '대상', place: '장소', apply: '신청방법', category: '분류' };
+  var notes = [], suitable = !!ai.suitable, reason = ai.reason || '';
+  var needs = (ai.needs_check || []).map(function (k) { return KO[k] || k; });
   var today = today_(), end = String(ai.end_date || '').trim();
   if (end && !/^\d{4}-\d{2}-\d{2}$/.test(end)) { notes.push('종료일 형식 오류 → 비움'); end = ''; }
   if (end && end < today) { suitable = false; reason = '마감일(' + end + ')이 지났습니다'; notes.push('마감 지남'); }
-  if (!end) { end = addDays_(today, 14); needs.push('송출종료(기본 14일)'); notes.push('마감일 없음 → 14일 뒤로 임시 설정'); }
+  if (!end) { end = addDays_(today, 14); needs.push('송출 끝(마감일 없어 14일로 임시)'); notes.push('마감일 없음 → 14일 뒤로 임시 설정'); }
   if (end > addDays_(today, 90)) { end = addDays_(today, 90); notes.push('송출 기간 최대 90일로 제한'); }
   if (ai.personal_info) { suitable = false; reason = '개인정보가 포함되어 TV 송출에서 제외'; notes.push('개인정보'); }
   var body = String(input.body || '') + ' ' + (ai.lines || []).join(' ');
@@ -218,7 +220,7 @@ function apiUpload(code, payload) {
     var page = readLink_(payload.url);
     if (page.error) throw new Error(page.error);
     input.title = page.title; input.body = (payload.text ? payload.text + '\n\n' : '') + page.text;
-    if (page.image) input.files = [page.image];
+    input.files = page.images || [];
   }
   if (!input.files.length && !input.body) throw new Error('포스터, 링크, 내용 중 하나는 있어야 합니다');
   return analyze_(input);
@@ -233,7 +235,7 @@ function readLink_(url) {
   catch (e) { return { error: '주소를 열 수 없어요: ' + e.message }; }
   if (res.getResponseCode() >= 400) return { error: '주소를 열 수 없어요 (HTTP ' + res.getResponseCode() + ')' };
   var ct = String(res.getHeaders()['Content-Type'] || '');
-  if (/image\/|application\/pdf/.test(ct)) return { title: '', text: '', image: res.getBlob() };
+  if (/image\/|application\/pdf/.test(ct)) return { title: '', text: '', images: [res.getBlob()] };
   var html = res.getContentText();
   var title = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '';
   var og = (html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)/i) || [])[1];
@@ -241,9 +243,26 @@ function readLink_(url) {
                  .replace(/<br\s*\/?>|<\/p>|<\/div>|<\/li>|<\/tr>/gi, '\n').replace(/<[^>]+>/g, ' ')
                  .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
                  .replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
-  var img = null;
-  if (og) { try { var ir = UrlFetchApp.fetch(new URL_(og, url), { muteHttpExceptions: true }); if (ir.getResponseCode() === 200) img = ir.getBlob(); } catch (e) {} }
-  return { title: title.trim(), text: text.slice(0, 12000), image: img };
+  // 본문 이미지: 학교 게시판은 공지 내용 자체가 포스터 이미지인 경우가 많다(12-08 시험에서 확인).
+  // og:image 와 본문의 큰 이미지를 최대 3장까지 읽는다. 로고·아이콘·버튼 이미지는 뺀다.
+  var srcs = [];
+  if (og) srcs.push(og);
+  var re = /<img[^>]+src=["']([^"']+)["']/gi, mm;
+  while ((mm = re.exec(html)) && srcs.length < 12) {
+    var src = mm[1].replace(/&amp;/g, '&');
+    if (/logo|icon|btn_|sns|banner|common\/|blank|spacer|\.gif($|\?)/i.test(src)) continue;
+    if (srcs.indexOf(src) < 0) srcs.push(src);
+  }
+  var images = [];
+  srcs.forEach(function (src) {
+    if (images.length >= 3) return;
+    try {
+      var ir = UrlFetchApp.fetch(URL_(src, url), { muteHttpExceptions: true });
+      var b = ir.getBlob();
+      if (ir.getResponseCode() === 200 && /^image\//.test(b.getContentType()) && b.getBytes().length > 15000) images.push(b);
+    } catch (e) {}
+  });
+  return { title: title.trim(), text: text.slice(0, 12000), images: images };
 }
 
 function URL_(rel, base) {          // Apps Script 에는 URL 클래스가 없어서 간단히 절대주소로
