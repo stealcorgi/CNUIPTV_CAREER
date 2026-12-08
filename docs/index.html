@@ -40,11 +40,11 @@
   var DEBUG = qs.has('debug');
   var SAMPLE = qs.has('sample') || !CFG.API_URL;
   var CACHE_KEY = 'tv-playlist-' + TV;
-  var VERSION = '2026.12.08';
+  var VERSION = '2026.12.08b';
   if (qs.get('tv')) try { localStorage.setItem('tv-code', TV); } catch (e) {}
 
   var stage = document.getElementById('stage');
-  var items = [], tvName = '', loadedAt = 0, status = '시작 전';
+  var items = [], program = [], tvName = '', loadedAt = 0, status = '시작 전';
   var pos = -1, cur = null, timer = null, bootDay = new Date().toDateString();
 
   function waitMsg(t) { document.getElementById('waitMsg').textContent = t; }
@@ -64,15 +64,15 @@
       : CFG.API_URL + '?action=playlist&tv=' + encodeURIComponent(TV) + '&v=' + VERSION + '&t=' + Date.now();
     return fetchJson(url).then(function (d) {
       if (d.error) throw new Error(d.error);
-      items = d.items || []; tvName = (d.tv && d.tv.name) || TV; loadedAt = Date.now();
+      items = d.items || []; program = d.program || []; tvName = (d.tv && d.tv.name) || TV; loadedAt = Date.now();
       status = SAMPLE ? '샘플' : '정상';
-      try { localStorage.setItem(CACHE_KEY, JSON.stringify({ items: items, tvName: tvName, at: loadedAt })); } catch (e) {}
+      try { localStorage.setItem(CACHE_KEY, JSON.stringify({ items: items, program: program, tvName: tvName, at: loadedAt })); } catch (e) {}
       return true;
     }).catch(function (e) {
       if (!loadedAt) {
         try {
           var c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
-          if (c) { items = c.items || []; tvName = c.tvName; loadedAt = c.at; }
+          if (c) { items = c.items || []; program = c.program || []; tvName = c.tvName; loadedAt = c.at; }
         } catch (x) {}
       }
       status = '오류: ' + e.message + (items.length ? ' → 마지막 목록으로 재생' : '');
@@ -80,47 +80,123 @@
     });
   }
 
-  /* ---------- 재생 ---------- */
+  /* ---------- 편성 → 재생 순서 ---------- */
+  function ymd(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   function live(now) {
-    var d = now.toISOString().slice(0, 10);
+    var d = ymd(now);
     return items.filter(function (it) { return (!it.start || it.start <= d) && (!it.end || it.end >= d); });
   }
+  function active(e, now) {                       // 편성 한 줄이 지금 시간대·요일에 해당하나
+    var wd = now.getDay();
+    if (e.days === '평일' && (wd === 0 || wd === 6)) return false;
+    if (e.days === '주말' && wd > 0 && wd < 6) return false;
+    if (!e.from && !e.to) return true;
+    var t = ('0' + now.getHours()).slice(-2) + ':' + ('0' + now.getMinutes()).slice(-2), f = e.from || '00:00', u = e.to || '24:00';
+    return f <= u ? (t >= f && t < u) : (t >= f || t < u);          // 23:00~01:00 처럼 자정을 넘는 시간대
+  }
+  /* 한 바퀴 순서: 편성이 없으면 송출 중인 것 차례로 1번씩.
+     편성이 있으면 위에서부터 — '홍보물' 줄은 그 홍보물을 N번, '나머지' 줄은 편성에 이름이 없는 것 전부를 N바퀴. PPT는 장마다 1칸 */
+  function sequence(now) {
+    var list = live(now), byId = {}, named = {}, out = [];
+    list.forEach(function (it) { byId[it.id] = it; });
+    function push(it, secs) {
+      var s = +secs || (it.seconds === 0 && it.kind !== '영상' ? (CFG.DEFAULT_SECONDS || 15) : it.seconds);
+      if (it.kind === '슬라이드' && it.media && it.media.slides && it.media.slides.length) {
+        it.media.slides.forEach(function (_, i) { out.push(Object.assign({}, it, { page: i, seconds: s || 10 })); });
+      } else out.push(Object.assign({}, it, { seconds: s }));
+    }
+    if (!program.length) { list.forEach(function (it) { push(it, 0); }); return out; }
+    program.forEach(function (e) { if (e.type !== 'rest' && e.id) named[e.id] = 1; });
+    program.forEach(function (e) {
+      if (!active(e, now)) return;
+      for (var k = 0; k < (e.repeat || 1); k++) {
+        if (e.type === 'rest') list.forEach(function (it) { if (!named[it.id]) push(it, e.seconds); });
+        else if (byId[e.id]) push(byId[e.id], e.seconds);
+      }
+    });
+    return out;
+  }
 
+  /* ---------- 재생 ---------- */
+  var seq = [], sp = 0, gen = 0;
   function next() {
     if (new Date().toDateString() !== bootDay) { location.reload(); return; }    // 하루 한 번 새로 고침
     clearTimeout(timer);
-    var list = live(new Date());
-    if (!list.length) {
-      if (cur) { cur.layer.remove(); cur = null; }
-      document.getElementById('wait').style.display = 'flex';
-      waitMsg(loadedAt ? '지금 송출할 홍보물이 없습니다' : '재생목록을 받는 중입니다 (' + status + ')');
-      timer = setTimeout(next, 30000);
-      return;
-    }
-    var tries = 0;
+    var my = ++gen, tries = 0;
     (function attempt() {
-      if (tries++ >= list.length) { timer = setTimeout(next, 30000); return; }
-      pos = (pos + 1) % list.length;
-      var it = list[pos], layer = document.createElement('div');
+      if (sp >= seq.length) { seq = sequence(new Date()); sp = 0; }
+      if (!seq.length || tries++ > seq.length) {
+        if (!seq.length) {
+          if (cur) { cur.layer.remove(); cur = null; }
+          document.getElementById('wait').style.display = 'flex';
+          waitMsg(loadedAt ? '지금 송출할 홍보물이 없습니다' : '재생목록을 받는 중입니다 (' + status + ')');
+        }
+        timer = setTimeout(next, 30000);
+        return;
+      }
+      var it = seq[sp++], layer = document.createElement('div');
       layer.className = 'layer';
       stage.appendChild(layer);
       layer.style.width = innerWidth + 'px'; layer.style.height = innerHeight + 'px';
+      function skip() { layer.remove(); if (my === gen) setTimeout(attempt, 300); }
+      if (it.kind === '영상') return playVideo(it, layer, my, skip);
       Slide.render(it, layer).then(function (ok) {
-        if (!ok && it.image) { layer.remove(); return attempt(); }   // 포스터가 안 뜨면 건너뜀
-        show(it, layer);
+        if (my !== gen) return layer.remove();
+        if (!ok && (it.image || it.kind === '슬라이드')) return skip();   // 그림이 안 뜨면 건너뜀
+        show(it, layer, Math.max(5, +it.seconds || CFG.DEFAULT_SECONDS || 15));
       });
     })();
   }
 
-  function show(it, layer) {
+  function show(it, layer, secs) {
     var old = cur;
     void layer.offsetWidth;
     layer.classList.add('on');
     document.getElementById('wait').style.display = 'none';
     if (old) setTimeout(function () { old.layer.remove(); }, 1000);
-    var secs = Math.max(5, +it.seconds || CFG.DEFAULT_SECONDS || 15);
     cur = { item: it, layer: layer, ends: Date.now() + secs * 1000 };
+    clearTimeout(timer);
     timer = setTimeout(next, secs * 1000);
+  }
+
+  /* ---------- 영상: 유튜브(소리 끔 자동재생) · mp4 — 표시초가 0이면 영상이 끝날 때 다음으로 ---------- */
+  var ytApi = null;
+  function loadYt() {
+    if (!ytApi) ytApi = new Promise(function (ok, no) {
+      window.onYouTubeIframeAPIReady = ok;
+      var sc = document.createElement('script'); sc.src = 'https://www.youtube.com/iframe_api'; sc.onerror = no;
+      document.head.appendChild(sc); setTimeout(no, 15000);
+    }).catch(function (e) { ytApi = null; throw e; });
+    return ytApi;
+  }
+  function playVideo(it, layer, my, skip) {
+    var m = it.media || {}, secs = +it.seconds || 0, shown = false;
+    layer.style.background = '#000';
+    function start(dur) { if (my !== gen) return layer.remove(); shown = true; show(it, layer, secs || Math.min(3600, Math.max(10, (dur || 600) + 2))); }
+    function ended() { if (shown && cur && cur.layer === layer) next(); }
+    function fail() { if (shown) ended(); else skip(); }
+    if (m.youtube) {
+      var holder = document.createElement('div'); layer.appendChild(holder);
+      loadYt().then(function () {
+        if (my !== gen) return layer.remove();
+        new YT.Player(holder, {
+          width: innerWidth, height: innerHeight, videoId: m.youtube,
+          playerVars: { autoplay: 1, mute: CFG.VIDEO_SOUND ? 0 : 1, controls: 0, rel: 0, playsinline: 1, iv_load_policy: 3, disablekb: 1 },
+          events: {
+            onReady: function (e) { if (!CFG.VIDEO_SOUND) e.target.mute(); e.target.playVideo(); start(e.target.getDuration()); },
+            onStateChange: function (e) { if (e.data === 0) ended(); },
+            onError: fail
+          }
+        });
+      }).catch(fail);
+    } else if (m.video) {
+      var v = document.createElement('video');
+      v.src = m.video; v.autoplay = true; v.muted = !CFG.VIDEO_SOUND; v.playsInline = true;
+      v.style.cssText = 'width:100%;height:100%;object-fit:contain;background:#000';
+      v.onloadedmetadata = function () { start(v.duration); };
+      v.onended = ended; v.onerror = fail;
+      layer.appendChild(v);
+    } else skip();
   }
 
   /* ---------- 점검 표시 ---------- */
@@ -128,9 +204,9 @@
     var el = document.getElementById('dbg');
     el.style.display = 'block';
     setInterval(function () {
-      var list = live(new Date()), lines = [];
+      var lines = [];
       lines.push('TV ' + TV + (tvName && tvName !== TV ? ' (' + tvName + ')' : '') + ' · ' + status + ' · v' + VERSION);
-      lines.push('목록 갱신 ' + (loadedAt ? Math.round((Date.now() - loadedAt) / 60000) + '분 전' : '없음') + ' · 송출 ' + list.length + '건');
+      lines.push('목록 갱신 ' + (loadedAt ? Math.round((Date.now() - loadedAt) / 60000) + '분 전' : '없음') + ' · 송출 ' + live(new Date()).length + '건 · 편성 ' + program.length + '줄 · 순서 ' + sp + '/' + seq.length);
       if (cur) lines.push('▶ ' + cur.item.title + '  남은 ' + Math.max(0, Math.round((cur.ends - Date.now()) / 1000)) + '초');
       el.textContent = lines.join('\n');
     }, 1000);

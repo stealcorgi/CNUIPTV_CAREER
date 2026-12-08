@@ -9,8 +9,14 @@
 (function (root) {
   'use strict';
 
-  /* 기본 템플릿: 색과 배치만 다르고 내용 칸은 같다 */
-  var BUILTIN = {
+  /* 이 파일이 있는 주소 (콘솔은 다른 사이트에서 불러오므로 템플릿 그림 주소를 절대주소로) */
+  var BASE = (function () {
+    var s = document.currentScript && document.currentScript.src;
+    return s ? s.replace(/[^\/]*$/, '') : '';
+  })();
+
+  /* 바탕 색 묶음: 사용자가 직접 만드는 템플릿의 '바탕'으로만 쓴다 */
+  var BASES = {
     navy:   { name: '기본 (남색)',     color: '#ffffff', accent: '#ffd54a', ink: '#14213d', bg: '#0b1f3a',
               card: 'linear-gradient(135deg,#0b1f3a 0%,#123c69 60%,#1d6f5f 100%)', bright: '.45', layout: 'split' },
     green:  { name: '전남대 초록',     color: '#ffffff', accent: '#f4c542', ink: '#123524', bg: '#0f3d2e',
@@ -59,7 +65,14 @@
     '.sl.lay-poster .sl-meta dd{margin:0 0 10px}',
     '.sl.lay-poster .sl-brand{display:none}',
     '.sl.lay-poster .sl-qr .q{width:170px;height:170px}',
-    '.sl.lay-custom .sl-brand{display:none}'
+    '.sl.lay-custom .sl-brand{display:none}',
+    '.sl-tbox{position:absolute;display:flex;align-items:center;overflow:hidden}',
+    '.sl-tbox .sl-title{margin:0;line-height:1.15}',
+    /* PPT 한 장 / 영상 미리보기: 화면 가득 */
+    '.sl-full{position:absolute;inset:0;background:#000 center/contain no-repeat}',
+    '.sl-play{position:absolute;left:50%;top:50%;width:220px;height:220px;margin:-110px 0 0 -110px;border-radius:50%;background:rgba(0,0,0,.55);',
+    ' color:#fff;font-size:120px;line-height:220px;text-align:center}',
+    '.sl-cap{position:absolute;left:0;right:0;bottom:0;padding:24px 40px;font-size:44px;font-weight:700;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.75))}'
   ].join('\n');
 
   function injectCss() {
@@ -84,9 +97,22 @@
   }
 
   /* 템플릿 이름/객체 → 실제 색·배치 값 */
+  /* 기본 템플릿 11종: 부서가 준 디자인(PPT·PDF) 그림 + AI가 읽은 글자·포스터·제목 자리. TEMPLATES_JSON 은 아래에서 채움 */
+  /* Gemini(템플릿 읽기 v1.4)가 11개 그림에서 읽은 값 — 2026-12-08 */
+  var DEFAULT = 'cnu_notice';
+  var TEMPLATES = { "cnu_notice": { "name": "CNU NOTICE", "base": "navy", "color": "#FFFFFF", "accent": "#00E676", "area": { "x": 48, "y": 18, "w": 47, "h": 70 }, "posterArea": { "x": 5, "y": 8, "w": 40, "h": 80 }, "layout": "custom" }, "cnu_news": { "name": "CNU NEWS", "base": "navy", "color": "#FFFFFF", "accent": "#FFC800", "area": { "x": 49, "y": 27, "w": 47, "h": 60 }, "posterArea": { "x": 4, "y": 27, "w": 42, "h": 60 }, "titleArea": { "x": 4, "y": 4, "w": 60, "h": 16 }, "titleColor": "#014B30", "layout": "custom" }, "spring1": { "name": "봄 꽃", "base": "light", "color": "#2B3227", "accent": "#485A3E", "area": { "x": 34, "y": 10, "w": 61, "h": 80 }, "posterArea": { "x": 6, "y": 10, "w": 25, "h": 80 }, "layout": "custom" }, "spring2": { "name": "봄 들판", "base": "light", "color": "#2B2623", "accent": "#3A6635", "area": { "x": 8, "y": 34, "w": 46, "h": 55 }, "titleArea": { "x": 8, "y": 9, "w": 84, "h": 20 }, "titleColor": "#2B2623", "layout": "custom" }, "summer1": { "name": "여름 바다", "base": "light", "color": "#1A2B4C", "accent": "#E65A1E", "area": { "x": 48, "y": 8, "w": 46, "h": 84 }, "posterArea": { "x": 6, "y": 8, "w": 38, "h": 84 }, "layout": "custom" }, "summer2": { "name": "여름 잎", "base": "light", "color": "#2A3B22", "accent": "#688B35", "area": { "x": 48, "y": 21, "w": 44, "h": 64 }, "posterArea": { "x": 8, "y": 21, "w": 38, "h": 64 }, "layout": "custom" }, "autumn1": { "name": "가을 단풍", "base": "light", "color": "#3B2414", "accent": "#C84B26", "area": { "x": 47, "y": 14, "w": 44, "h": 72 }, "posterArea": { "x": 10, "y": 14, "w": 35, "h": 72 }, "layout": "custom" }, "autumn2": { "name": "가을 낙엽", "base": "light", "color": "#2C1D11", "accent": "#D35400", "area": { "x": 47, "y": 18, "w": 40, "h": 60 }, "posterArea": { "x": 12, "y": 18, "w": 33, "h": 60 }, "layout": "custom" }, "winter1": { "name": "겨울 리본", "base": "light", "color": "#222222", "accent": "#C8102E", "area": { "x": 49, "y": 16, "w": 39, "h": 68 }, "posterArea": { "x": 12, "y": 16, "w": 34, "h": 68 }, "layout": "custom" }, "winter2": { "name": "겨울 밤", "base": "navy", "color": "#FFFFFF", "accent": "#FFD15C", "area": { "x": 45, "y": 8, "w": 48, "h": 60 }, "posterArea": { "x": 8, "y": 8, "w": 34, "h": 60 }, "layout": "custom" }, "winter3": { "name": "겨울 성탄", "base": "navy", "color": "#FFFFFF", "accent": "#FFD15C", "area": { "x": 49, "y": 15, "w": 45, "h": 66 }, "posterArea": { "x": 6, "y": 15, "w": 40, "h": 74 }, "layout": "custom" } };
+  var BUILTIN = {};
+  function loadBuiltin() {
+    Object.keys(TEMPLATES).forEach(function (k) {
+      var t = TEMPLATES[k], o = {}; Object.keys(t).forEach(function (x) { o[x] = t[x]; });
+      o.bg = BASE + 'templates/' + k + '.jpg'; BUILTIN[k] = o;
+    });
+  }
+
   function theme(t) {
+    if (typeof t === 'string' && BUILTIN[t]) t = BUILTIN[t];
     if (t && typeof t === 'object') {
-      var base = BUILTIN[t.base] || BUILTIN.navy, o = {};
+      var base = BASES[t.base] || BASES.navy, o = {};
       Object.keys(base).forEach(function (k) { o[k] = base[k]; });
       if (t.color) o.color = t.color;
       if (t.accent) { o.accent = t.accent; o.ink = isLight(t.accent) ? '#14213d' : '#ffffff'; }
@@ -94,12 +120,13 @@
       if (t.bgColor) { o.bg = t.bgColor; o.card = t.bgColor; }
       if (t.area && t.area.w > 0) o.area = t.area;
       if (t.posterArea && t.posterArea.w > 0) o.posterArea = t.posterArea;
+      if (t.titleArea && t.titleArea.w > 0) { o.titleArea = t.titleArea; o.titleColor = t.titleColor || o.color; }
       o.custom = imageUrl(t.bg);
       o.soft = isLight(o.color) ? false : true;
       if (o.custom) o.card = 'transparent';
       return o;
     }
-    return BUILTIN[t] || BUILTIN.navy;
+    return BUILTIN[DEFAULT] ? theme(BUILTIN[DEFAULT]) : BASES.navy;
   }
 
   function isLight(hex) {
@@ -135,6 +162,17 @@
   }
 
   /* AI가 정한 자리(%)에 글자 칸·포스터를 놓는다. 글자 칸이 좁으면 통째로 줄여서 넣는다(기본 칸 840×960 기준). */
+  function placeTitle(sl, th) {
+    var a = th.titleArea, t = sl.querySelector('.sl-title'), b = sl.querySelector('.sl-badges');
+    var box = document.createElement('div');
+    var x = 19.2 * a.x, y = 10.8 * a.y, w = 19.2 * a.w, h = 10.8 * a.h;
+    box.className = 'sl-tbox';
+    box.style.cssText = 'left:' + x + 'px;top:' + y + 'px;width:' + w + 'px;height:' + h + 'px;color:' + th.titleColor;
+    if (t) { box.appendChild(t); t.style.fontSize = Math.max(34, Math.min(72, h * 0.42)) + 'px'; }
+    sl.appendChild(box);
+    if (b && !b.children.length) b.remove();
+  }
+
   function place(sl, th, hasImg) {
     function px(a) { return { x: 19.2 * a.x, y: 10.8 * a.y, w: 19.2 * a.w, h: 10.8 * a.h }; }
     var ar = th.area, pa = th.posterArea;
@@ -165,8 +203,30 @@
   }
 
   /* 그린 뒤 이미지가 다 뜨면 resolve(true), 포스터가 깨지면 resolve(false) */
+  function ytId(m) { return m && m.youtube ? m.youtube : ''; }
+
+  /* PPT 한 장(page)·영상은 템플릿 없이 화면 가득. 콘솔 미리보기에서 영상은 썸네일 + ▶ */
+  function renderFull(item, box) {
+    var sl = document.createElement('div'), m = item.media || {}, url = '';
+    sl.className = 'sl';
+    if (item.kind === '슬라이드') {
+      var ids = m.slides || [item.image], i = Math.min(item.page || 0, ids.length - 1);
+      url = imageUrl(ids[i]);
+      sl.innerHTML = '<div class="sl-full" style="background-image:url(\'' + esc(url) + '\')"></div>' +
+        (item.page == null && ids.length > 1 ? '<div class="sl-cap">PPT ' + ids.length + '장 · ' + esc(item.title || '') + '</div>' : '');
+    } else {
+      url = ytId(m) ? 'https://img.youtube.com/vi/' + ytId(m) + '/hqdefault.jpg' : '';
+      sl.innerHTML = '<div class="sl-full" style="background-image:url(\'' + esc(url) + '\')"></div><div class="sl-play">▶</div>' +
+        '<div class="sl-cap">영상 · ' + esc(item.title || '') + '</div>';
+    }
+    box.appendChild(sl); fit(box, sl);
+    if (!url) return Promise.resolve(true);
+    return new Promise(function (ok) { var im = new Image(); im.onload = function () { ok(true); }; im.onerror = function () { ok(false); }; im.src = url; });
+  }
+
   function render(item, box) {
     injectCss();
+    if (item.kind === '슬라이드' || item.kind === '영상') { box.classList.add('sl-wrap'); box.innerHTML = ''; return renderFull(item, box); }
     var th = theme(item.template);
     box.classList.add('sl-wrap');
     box.innerHTML = '';
@@ -178,6 +238,7 @@
     sl.innerHTML = html(item, th);
     box.appendChild(sl);
     if (th.area) place(sl, th, hasImg);
+    if (th.titleArea) placeTitle(sl, th);
     fit(box, sl);
     if (!box.__slResize) {
       box.__slResize = true;
@@ -194,5 +255,6 @@
     });
   }
 
-  root.Slide = { render: render, imageUrl: imageUrl, BUILTIN: BUILTIN };
+  loadBuiltin();
+  root.Slide = { render: render, imageUrl: imageUrl, BUILTIN: BUILTIN, DEFAULT: DEFAULT };
 })(this);

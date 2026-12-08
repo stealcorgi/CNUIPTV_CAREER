@@ -39,6 +39,7 @@
   .preview { width:100%; aspect-ratio:16/9; border-radius:12px; overflow:hidden; position:relative; background:#000; }
   .grid { display:grid; grid-template-columns: minmax(0,1.25fr) minmax(0,1fr); gap:16px; }
   @media (max-width:760px) { .grid { grid-template-columns:1fr; } nav button { min-width:30%; font-size:16px; } }
+  nav button { min-width:120px; font-size:16px; padding:14px 8px; }
   .f label { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
   .warn { background:#fff4f2; border:1px solid #f6cfc9; color:var(--red); border-radius:10px; padding:8px 12px; font-size:14px; margin:8px 0; }
   .why { background:#f6f8fc; border-radius:10px; padding:10px 12px; font-size:14px; white-space:pre-wrap; margin-top:8px; color:#334155; }
@@ -73,6 +74,17 @@
   .wopt input, .wopt select { width:auto; padding:7px 9px; border:1px solid var(--line); border-radius:8px; font:inherit; }
   .wopt input[type=number] { width:70px; }
   .ai-read { border:2px dashed #b9c6dd; border-radius:12px; padding:14px; background:#fff; margin-top:8px; }
+  .bulk { position:sticky; top:0; z-index:5; display:flex; gap:8px; align-items:center; flex-wrap:wrap; background:#fff; border:1px solid var(--line); border-radius:14px; padding:10px 14px; margin-bottom:12px; }
+  .bulk select { padding:8px; border-radius:8px; border:1px solid var(--line); font:inherit; }
+  .pick { width:22px; height:22px; vertical-align:middle; }
+  .tvchips button { margin:0 6px 6px 0; }
+  .tvchips button.on { border-color:var(--blue); color:var(--blue); background:#eef3ff; font-weight:700; }
+  .prow { display:flex; gap:6px; align-items:center; flex-wrap:wrap; padding:8px; border:1px solid var(--line); border-radius:10px; margin:6px 0; background:#fafcff; }
+  .prow select, .prow input { padding:6px 8px; border:1px solid var(--line); border-radius:8px; font:inherit; font-size:14px; width:auto; }
+  .prow input[type=number] { width:64px; } .prow .n { font-weight:700; color:var(--blue); width:22px; }
+  .onlist label { display:flex; gap:8px; align-items:center; padding:6px 0; border-bottom:1px solid var(--line); }
+  .onlist .preview { width:120px; flex:none; }
+  .seq { font-size:14px; color:#334155; background:#f6f8fc; border-radius:10px; padding:10px; margin-top:8px; line-height:1.8; }
   #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#0b1f3a; color:#fff; padding:12px 20px; border-radius:12px; display:none; z-index:9; }
 </style>
 </head>
@@ -98,15 +110,18 @@
     <button data-tab="up" class="on">① 올리기</button>
     <button data-tab="wait">② 승인대기 <span class="n" id="nWait" style="display:none"></span></button>
     <button data-tab="live">③ 지금 송출중</button>
+    <button data-tab="prog">④ TV 편성</button>
+    <button data-tab="auto">⑤ 게시판·템플릿</button>
+    <button data-tab="admin" id="adminTab" style="display:none">⑥ 부서·TV 관리</button>
   </nav>
 
   <!-- ① 올리기 -->
   <section id="tab-up">
     <div class="card">
-      <div class="drop" id="drop"><b>포스터 사진이나 PDF를 여기에 끌어다 놓으세요</b>또는 눌러서 파일 고르기 (휴대폰이면 사진 찍기)
-        <input type="file" id="file" accept="image/*,application/pdf" style="display:none"></div>
+      <div class="drop" id="drop"><b>포스터 사진·PDF·PPT를 여기에 끌어다 놓으세요</b>또는 눌러서 파일 고르기 (휴대폰이면 사진 찍기) · PPT는 장마다 넘기며 송출
+        <input type="file" id="file" accept="image/*,application/pdf,.ppt,.pptx,.pps,.ppsx" style="display:none"></div>
       <div id="fileName" class="hint"></div>
-      <div class="row" style="margin-top:12px"><input type="text" id="link" placeholder="또는 홍보 글 주소(링크)를 붙여 넣기"></div>
+      <div class="row" style="margin-top:12px"><input type="text" id="link" placeholder="또는 홍보 글 주소·유튜브 영상 주소·구글 슬라이드 주소를 붙여 넣기"></div>
       <label class="watch"><input type="checkbox" id="watch"><span><b>이 주소는 게시판이에요 — 매일 아침 새 글을 자동으로 가져와 주세요</b><br>
         <span class="hint" style="margin:0">정한 시각마다 새 글을 확인해 초안을 만들고 승인 메일을 보냅니다. 학교 로그인이 필요한 포털 게시판도 등록할 수 있어요.</span></span></label>
       <div class="wopt" id="wopt">
@@ -123,11 +138,15 @@
     </div>
     <div id="draft"></div>
 
+  </section>
+
+  <!-- ⑤ 게시판·템플릿 -->
+  <section id="tab-auto" style="display:none">
     <div class="card"><b>📡 매일 자동으로 확인하는 게시판</b>
       <div id="srcList"></div>
       <p class="hint">추가하려면 위 칸에 게시판 <b>목록</b> 주소를 넣고 "매일 아침 새 글을 자동으로" 를 체크한 뒤 [AI에게 맡기기]. 한 문장으로 「이 게시판 매일 오후 2시에 확인해서 최근 3주 글 홍보해 줘 https://…」 라고 해도 됩니다.</p></div>
 
-    <details class="card" id="tplBox"><summary><b>🎨 템플릿 (TV 화면 디자인)</b> <span class="hint">— 고르거나 우리 부서 것을 만들 수 있어요</span></summary>
+    <div class="card" id="tplBox"><b>🎨 템플릿 (TV 화면 디자인)</b> <span class="hint">— 기본 11종 중 고르거나, 우리 부서 디자인 파일을 올려 만들 수 있어요</span>
       <p class="hint">파란 테두리 = 우리 부서 기본 템플릿. 새 초안은 이 템플릿으로 만들어지고, 초안마다 바꿀 수도 있어요.</p>
       <div class="tgal" id="tplGal"></div>
       <div class="card" style="margin-top:14px;background:#fafcff">
@@ -150,11 +169,37 @@
           </div>
         </div>
       </div>
-    </details>
+    </div>
+  </section>
+
+  <!-- ④ TV 편성 -->
+  <section id="tab-prog" style="display:none">
+    <div class="card"><b>어느 TV를 편성할까요?</b>
+      <div class="tvchips" id="progTvs" style="margin-top:8px"></div>
+      <p class="hint">TV마다 무엇을, 어떤 순서로, 몇 초씩, 어느 시간대에 보여줄지 정합니다. 편성을 비워 두면 승인된 홍보물을 차례로 보여 줍니다.</p></div>
+    <div id="progBody"></div>
+    <div class="card"><b>+ 우리 TV 추가</b> <span class="hint">미니PC 한 대 = TV 코드 하나</span>
+      <div class="row" style="margin-top:8px"><input type="text" id="tvCode" placeholder="TV 코드 (예: TV3)"><input type="text" id="tvName" placeholder="이름 (예: 본부 2층 로비)"><input type="text" id="tvPlace" placeholder="위치 (선택)">
+        <button class="primary" id="tvAdd" style="flex:none">추가</button></div>
+      <p class="hint">추가한 뒤 그 TV의 미니PC에서 <b>설치.bat</b> 을 실행하고 TV 코드를 넣으면, 켤 때마다 자동으로 이 화면이 나옵니다.</p></div>
+  </section>
+
+  <!-- ⑥ 부서·TV 관리 (관리자) -->
+  <section id="tab-admin" style="display:none">
+    <div class="card"><b>부서와 접속코드</b>
+      <p class="hint">부서를 추가하면 접속코드가 자동으로 만들어집니다. 그 코드를 부서 담당자에게 알려 주면, 담당자가 자기 부서 홍보물을 직접 승인·반려·편성합니다.</p>
+      <div id="deptList"></div>
+      <div class="row" style="margin-top:10px"><input type="text" id="dName" placeholder="부서 이름 (예: 학생처)"><input type="text" id="dMail" placeholder="승인 알림 받을 메일"><input type="text" id="dTv" placeholder="기본 TV 코드 (예: TV3)">
+        <button class="primary" id="dAdd" style="flex:none">부서 추가</button></div></div>
+    <details class="card" id="logBox"><summary><b>에이전트 활동 기록</b></summary><div id="logList"></div></details>
   </section>
 
   <!-- ② 승인대기 -->
   <section id="tab-wait" style="display:none">
+    <div class="bulk" id="bulk"><label><input type="checkbox" id="pickAll" class="pick"> 전체 선택</label>
+      <span id="pickN" class="hint" style="margin:0">0건 선택</span>
+      <select id="bulkTv"><option value="">각 초안에 정한 TV로</option></select>
+      <button class="primary" id="bulkOk">선택 승인하고 송출</button><button class="danger" id="bulkNo">선택 반려</button></div>
     <div id="waitList"></div>
     <details class="card"><summary><b>AI가 TV에 맞지 않다고 거른 글</b> <span class="hint">(최근 7일, 잘못 걸렀으면 되살릴 수 있어요)</span></summary><div id="skipList"></div></details>
   </section>
@@ -164,7 +209,6 @@
     <div class="card"><b>TV 상태</b><div id="tvList" style="margin-top:8px"></div>
       <p class="hint">초록 = 켜져 있음(최근 15분 안에 신호), 빨강 = 꺼짐. 꺼지면 관리자에게 메일이 갑니다.</p></div>
     <div id="liveList"></div>
-    <details class="card" id="logBox" style="display:none"><summary><b>에이전트 활동 기록</b> (관리자)</summary><div id="logList"></div></details>
   </section>
 </main>
 <div id="toast"></div>
@@ -191,7 +235,7 @@ function login(code) {
     try { localStorage.setItem('tvh-code', code); } catch (e) {}
     $('login').style.display = 'none'; $('app').style.display = 'block'; $('roleBtn').style.display = '';
     $('who').textContent = USER.role === 'admin' ? '관리자' : USER.dept + ' 담당자';
-    if (USER.role === 'admin') $('logBox').style.display = '';
+    if (USER.role === 'admin') $('adminTab').style.display = '';
     refresh().then(openFromLink);
   }).catch(function (e) {
     $('loginErr').style.display = 'block'; $('loginErr').textContent = e.message || e;
@@ -203,6 +247,10 @@ $('roleBtn').onclick = function () { var c = $('roleCard'); c.style.display = c.
 try { var saved = localStorage.getItem('tvh-code'); if (saved) { $('code').value = saved; login(saved); } } catch (e) {}
 
 /* 승인 메일 링크(?action=approve&id=…)로 들어오면 그 초안을 바로 연다 */
+function focusCard(id) {
+  var el = document.querySelector('#waitList [data-id="' + id + '"]');
+  if (el) { el.scrollIntoView({ behavior: 'smooth' }); el.style.boxShadow = '0 0 0 3px #1d4ed8'; }
+}
 function openFromLink() {
   google.script.url.getLocation(function (loc) {
     var id = loc.parameter && loc.parameter.id;
@@ -218,8 +266,10 @@ function openFromLink() {
 document.querySelectorAll('nav button').forEach(function (b) { b.onclick = function () { tab(b.dataset.tab); }; });
 function tab(t) {
   document.querySelectorAll('nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === t); });
-  ['up', 'wait', 'live'].forEach(function (x) { $('tab-' + x).style.display = x === t ? '' : 'none'; });
-  if (t === 'live' && USER.role === 'admin') call('apiLog', CODE).then(drawLog).catch(err);
+  ['up', 'wait', 'live', 'prog', 'auto', 'admin'].forEach(function (x) { $('tab-' + x).style.display = x === t ? '' : 'none'; });
+  if (t === 'admin') { call('apiAdmin', CODE).then(drawAdmin).catch(err); call('apiLog', CODE).then(drawLog).catch(err); }
+  if (t === 'prog') drawProgTvs();
+  if (t === 'auto') drawTemplates();
 }
 
 function refresh() { return call('apiState', CODE).then(draw).catch(err); }
@@ -276,9 +326,8 @@ $('goBtn').onclick = function () {
     stepsShow(4);
     $('steps').innerHTML = card.steps.map(function (s) { return '<li class="done">' + esc(s.name) + ' — ' + esc(s.msg) + ' <span class="hint">(' + (s.ms / 1000).toFixed(1) + '초)</span></li>'; }).join('');
     FILE = null; $('fileName').textContent = ''; $('link').value = ''; $('text').value = '';
-    if (card.status === '승인대기') { $('draft').appendChild(editor(card, true)); }
-    else { $('answer').style.display = ''; $('answer').textContent = 'TV 송출에 맞지 않아 제외했어요: ' + card.reason + '\n(잘못 판단했다면 ② 승인대기 아래 "AI가 거른 글"에서 되살릴 수 있어요)'; }
-    refresh();
+    if (card.status === '승인대기') { refresh().then(function () { tab('wait'); focusCard(card.id); toast('초안을 승인대기로 보냈어요'); }); }
+    else { $('answer').style.display = ''; $('answer').textContent = 'TV 송출에 맞지 않아 제외했어요: ' + card.reason + '\n(잘못 판단했다면 ② 승인대기 아래 "AI가 거른 글"에서 되살릴 수 있어요)'; refresh(); }
   }).catch(function (e) { clearTimeout(tick); $('steps').style.display = 'none'; err(e); })
     .then(function () { $('goBtn').disabled = false; });
 };
@@ -321,9 +370,9 @@ function watch(link, name) {
     var a = $('answer'); a.style.display = '';
     a.innerHTML = (r.kind === 'login' ? '🔒 ' : r.kind === 'exists' ? 'ℹ ' : '✓ ') + esc(r.message) +
       (r.latest && r.latest.length ? '<div class="hint" style="margin-top:6px">찾은 최신 글: ' + r.latest.map(function (p) { return esc(p.title) + (p.date ? ' (' + esc(p.date.slice(5)) + ')' : ''); }).join(' · ') + '</div>' : '');
-    (r.cards || []).forEach(function (c) { if (c.status === '승인대기') $('draft').appendChild(editor(c, true)); });
     $('link').value = ''; $('text').value = ''; $('watch').checked = false; $('wopt').style.display = 'none';
-    refresh();
+    var n = (r.cards || []).filter(function (c) { return c.status === '승인대기'; }).length;
+    refresh().then(function () { if (n) { a.innerHTML += '<div style="margin-top:8px"><button class="primary" onclick="tab(\'wait\')">② 승인대기에서 ' + n + '건 확인하기</button></div>'; } });
   }).catch(function (e) { $('steps').style.display = 'none'; err(e); }).then(function () { $('goBtn').disabled = false; });
 }
 
@@ -339,7 +388,7 @@ function command(text) {
       $('cmdOk').onclick = function () {
         this.disabled = true;
         call('apiRunCommand', CODE, PENDING).then(function (s) {
-          if (s.watch) { a.textContent = '✓ ' + s.watch.message; draw(s.state); (s.watch.cards || []).forEach(function (c) { if (c.status === '승인대기') $('draft').appendChild(editor(c, true)); }); }
+          if (s.watch) { a.textContent = '✓ ' + s.watch.message; draw(s.state); if ((s.watch.cards || []).length) tab('wait'); }
           else { draw(s); a.textContent = '✓ 처리했어요.'; }
           $('text').value = '';
         }).catch(err);
@@ -358,7 +407,8 @@ function editor(c, open) {
     return '<label><input type="checkbox" value="' + esc(t.code) + '"' + (on ? ' checked' : '') + '>' + esc(t.name) + '</label>';
   }).join('');
   el.innerHTML =
-    '<div class="meta">' + esc(c.source) + ' · ' + esc(c.created || '') + (c.dept ? ' · ' + esc(c.dept) : '') + '</div>' +
+    '<div class="meta"><input type="checkbox" class="pick" data-pick="' + esc(c.id) + '"> ' + (c.kind && c.kind !== '포스터' ? '<span class="chip">' + esc(c.kind) + '</span> ' : '') +
+      esc(c.source) + ' · ' + esc(c.created || '') + (c.dept ? ' · ' + esc(c.dept) : '') + '</div>' +
     (c.check ? '<div class="warn">확인 필요: ' + esc(c.check) + '</div>' : '') +
     '<div class="grid" style="margin-top:8px"><div><div class="preview"></div>' +
       '<div class="why"><b>AI 판단</b> ' + esc(c.reason) + (c.evidence ? '\n<b>근거</b>\n' + esc(c.evidence) : '') + '</div></div>' +
@@ -371,8 +421,9 @@ function editor(c, open) {
       '<div class="row"><div><label>송출 시작</label><input type="date" data-k="start" value="' + esc(c.start) + '"></div>' +
       '<div><label>송출 끝</label><input type="date" data-k="end" value="' + esc(c.end) + '"></div></div>' +
       '<label>어느 TV에?</label><div class="tvs">' + tvBoxes + '</div>' +
+      '<label>한 번에 보여줄 시간 (초' + (c.kind === '영상' ? ', 0 = 영상 끝까지' : c.kind === '슬라이드' ? ', 한 장당' : '') + ')</label><input type="number" data-k="seconds" min="0" max="600" value="' + esc(c.seconds) + '" style="max-width:120px">' +
       '<label>템플릿 (화면 디자인)</label><div class="tpl">' + TEMPLATES.map(function (t) {
-        var on = (c.templateId || USER.defaultTemplate || 'navy') === t.id;
+        var on = (c.templateId || USER.defaultTemplate || 'cnu_notice') === t.id;
         return '<button type="button" data-t="' + esc(t.id) + '"' + (on ? ' class="on"' : '') + '>' + esc(t.name) + '</button>';
       }).join('') + '</div>' +
       '<div class="row" style="margin-top:14px"><button class="primary" data-a="ok">승인하고 송출</button><button class="danger" data-a="no">반려</button></div>' +
@@ -381,6 +432,7 @@ function editor(c, open) {
   function current() {
     var f = {};
     el.querySelectorAll('[data-k]').forEach(function (i) { f[i.dataset.k] = i.value; });
+    f.seconds = +f.seconds || 0;
     f.lines = f.lines.split('\n').map(function (s) { return s.trim(); }).filter(String).slice(0, 3);
     f.tvs = [].map.call(el.querySelectorAll('.tvs input:checked'), function (i) { return i.value; }).join(',');
     var tb = el.querySelector('.tpl button.on'); f.template = tb ? tb.dataset.t : (c.templateId || '');
@@ -408,7 +460,7 @@ function editor(c, open) {
 /* ---------- 그리기 ---------- */
 function tplDef(id, fallback) {
   for (var i = 0; i < TEMPLATES.length; i++) if (TEMPLATES[i].id === id) return TEMPLATES[i].def;
-  return fallback || 'navy';
+  return fallback || USER.defaultTemplate || 'cnu_notice';
 }
 var SAMPLE = { title: '2026 겨울방학 취업역량 집중 캠프', lines: ['3·4학년 재학생·졸업유예생 대상', '현직자 멘토링·모의면접', '선착순 40명'],
                period: '12.10(목) ~ 12.22(화)', target: '3·4학년', place: '화순 교육연수원', badge: '프로그램', url: 'https://example.com' };
@@ -433,7 +485,7 @@ function saveWatch(id) {
 function stopWatch(id) { if (!confirm('이 게시판 자동 확인을 멈출까요?')) return; call('apiStopWatch', CODE, id).then(function (s) { draw(s); toast('멈췄어요'); }).catch(err); }
 
 function drawTemplates() {
-  var def = USER.defaultTemplate || 'navy', g = $('tplGal'); g.innerHTML = '';
+  var def = USER.defaultTemplate || 'cnu_notice', g = $('tplGal'); g.innerHTML = '';
   TEMPLATES.forEach(function (t) {
     var d = document.createElement('div'); d.className = 't' + (t.id === def ? ' def' : '');
     d.innerHTML = '<div class="preview"></div><b>' + esc(t.name) + (t.builtin ? '' : ' <span class="hint">(' + esc(t.dept) + ')</span>') + '</b>' +
@@ -443,7 +495,7 @@ function drawTemplates() {
     preview(d.querySelector('.preview'), Object.assign({}, SAMPLE, { template: t.def }));
     var bd = d.querySelector('[data-a=def]'), bx = d.querySelector('[data-a=del]');
     if (bd) bd.onclick = function () { call('apiSetDefaultTemplate', CODE, t.id).then(function () { USER.defaultTemplate = t.id; drawTemplates(); toast('기본 템플릿을 바꿨어요. 다음 초안부터 적용돼요.'); }).catch(err); };
-    if (bx) bx.onclick = function () { if (!confirm('「' + t.name + '」 템플릿을 지울까요? (이 템플릿을 쓰던 슬라이드는 기본 남색으로 보여요)')) return;
+    if (bx) bx.onclick = function () { if (!confirm('「' + t.name + '」 템플릿을 지울까요? (이 템플릿을 쓰던 슬라이드는 부서 기본 템플릿으로 보여요)')) return;
       call('apiDeleteTemplate', CODE, t.id).then(function (l) { TEMPLATES = l; drawTemplates(); }).catch(err); };
   });
 }
@@ -454,7 +506,7 @@ function drawTemplates() {
   bs.innerHTML = '<option value="navy">남색</option><option value="green">초록</option><option value="light">밝은 흰색</option>';
   function cur() {
     var t = { base: bs.value, color: $('tColor').value, accent: $('tAccent').value, layout: $('tLayout').value, bg: TFILE ? TFILE.url : '' };
-    if (AUTO && t.layout === 'custom') { t.area = AUTO.area; t.posterArea = AUTO.posterArea; t.bgColor = AUTO.bgColor; if (!TFILE && AUTO.bgId) t.bg = AUTO.bgId; }
+    if (AUTO && t.layout === 'custom') { t.area = AUTO.area; t.posterArea = AUTO.posterArea; t.bgColor = AUTO.bgColor; t.titleArea = AUTO.titleArea; t.titleColor = AUTO.titleColor; if (!TFILE && AUTO.bgId) t.bg = AUTO.bgId; }
     return t;
   }
   $('tAuto').onchange = function () {
@@ -492,12 +544,15 @@ function drawTemplates() {
 
 function draw(s) {
   STATE = s; TVS = s.tvs;
+  $('bulkTv').innerHTML = '<option value="">각 초안에 정한 TV로</option>' + TVS.map(function (t) { return '<option value="' + esc(t.code) + '">모두 ' + esc(t.name) + '(' + esc(t.code) + ')로</option>'; }).join('') +
+    (TVS.length > 1 ? '<option value="' + esc(TVS.map(function (t) { return t.code; }).join(',')) + '">모두 우리 TV 전부로</option>' : '');
   if (s.templates) { TEMPLATES = s.templates; if (s.user) USER.defaultTemplate = s.user.defaultTemplate; if ($('tplBox').open || !$('tplGal').children.length) drawTemplates(); }
   drawSources(s.sources);
   $('nWait').style.display = s.wait.length ? '' : 'none'; $('nWait').textContent = s.wait.length;
   var wl = $('waitList'); wl.innerHTML = '';
   if (!s.wait.length) wl.innerHTML = '<div class="card empty">승인할 초안이 없어요 👍</div>';
   s.wait.forEach(function (c) { wl.appendChild(editor(c)); });
+  $('bulk').style.display = s.wait.length ? '' : 'none'; pickCount();
 
   $('skipList').innerHTML = s.skipped.length ? s.skipped.map(function (c) {
     return '<div style="padding:8px 0;border-bottom:1px solid var(--line)"><b>' + esc(c.title) + '</b> <span class="meta">' + esc(c.source) + '</span><br>' +
@@ -531,6 +586,131 @@ function draw(s) {
     };
   });
 }
+
+/* ---------- ② 한꺼번에 승인·반려 ---------- */
+function picked() { return [].map.call(document.querySelectorAll('#waitList [data-pick]:checked'), function (i) { return i.dataset.pick; }); }
+function pickCount() { var n = picked().length; $('pickN').textContent = n + '건 선택'; $('bulkOk').disabled = $('bulkNo').disabled = !n; }
+$('waitList').addEventListener('change', function (e) { if (e.target.dataset.pick != null) pickCount(); });
+$('pickAll').onchange = function () { var on = this.checked; document.querySelectorAll('#waitList [data-pick]').forEach(function (i) { i.checked = on; }); pickCount(); };
+$('bulkOk').onclick = function () {
+  var ids = picked(), tv = $('bulkTv').value;
+  if (!ids.length) return;
+  if (!confirm(ids.length + '건을 ' + (tv ? tv + ' TV로' : '각 초안에 정한 TV로') + ' 승인하고 송출할까요?')) return;
+  this.disabled = true;
+  call('apiApproveMany', CODE, ids, tv).then(function (s) { draw(s); $('pickAll').checked = false; toast(ids.length + '건 승인했어요. 2분 안에 TV에 나옵니다.'); }).catch(err);
+};
+$('bulkNo').onclick = function () {
+  var ids = picked(); if (!ids.length || !confirm(ids.length + '건을 반려할까요?')) return;
+  call('apiRejectMany', CODE, ids).then(function (s) { draw(s); $('pickAll').checked = false; toast(ids.length + '건 반려했어요'); }).catch(err);
+};
+
+/* ---------- ④ TV 편성 ---------- */
+var PROG = null, PROG_TV = '';
+function drawProgTvs() {
+  $('progTvs').innerHTML = TVS.map(function (t) {
+    return '<button class="' + (t.code === PROG_TV ? 'on' : '') + '" data-tv="' + esc(t.code) + '">' + esc(t.name) + ' <span class="hint">(' + esc(t.code) + ' · ' + esc(t.state) + ')</span></button>';
+  }).join('') || '<p class="hint">관리할 TV가 없어요. 아래에서 추가하세요.</p>';
+  $('progTvs').querySelectorAll('button').forEach(function (b) { b.onclick = function () { loadProg(b.dataset.tv); }; });
+  if (!PROG_TV && TVS.length) loadProg(TVS[0].code);
+}
+function loadProg(tv) {
+  PROG_TV = tv; drawProgTvs.skip = true;
+  $('progTvs').querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b.dataset.tv === tv); });
+  $('progBody').innerHTML = '<div class="card hint">불러오는 중…</div>';
+  call('apiProgram', CODE, tv).then(drawProg).catch(err);
+}
+function drawProg(p) {
+  PROG = p;
+  var items = p.items, byId = {}; items.forEach(function (i) { byId[i.id] = i; });
+  var body = $('progBody'); body.innerHTML = '';
+  var c1 = document.createElement('div'); c1.className = 'card';
+  c1.innerHTML = '<b>① ' + esc(p.tv) + ' 에서 보여줄 홍보물</b> <span class="hint">체크한 것만 이 TV에 나옵니다</span><div class="onlist"></div>' +
+    '<p class="hint">TV 화면 주소: <a href="' + BASE + '?tv=' + encodeURIComponent(p.tv) + '" target="_blank">' + BASE + '?tv=' + esc(p.tv) + '</a></p>';
+  var ol = c1.querySelector('.onlist');
+  if (!items.length) ol.innerHTML = '<p class="hint">송출 중인 홍보물이 없어요. ② 승인대기에서 먼저 승인하세요.</p>';
+  items.forEach(function (it) {
+    var l = document.createElement('label');
+    l.innerHTML = '<input type="checkbox" class="pick" data-on="' + esc(it.id) + '"' + (it.on ? ' checked' : '') + '><div class="preview"></div><div><b>' + esc(it.title) + '</b><div class="meta">' +
+      esc(it.kind || '포스터') + ' · ' + esc(it.start) + ' ~ ' + esc(it.end) + ' · ' + esc(it.seconds ? it.seconds + '초' : (it.kind === '영상' ? '영상 길이' : '')) + '</div></div>';
+    ol.appendChild(l); preview(l.querySelector('.preview'), it);
+  });
+  var c2 = document.createElement('div'); c2.className = 'card';
+  c2.innerHTML = '<b>② 순서·횟수·시간대</b> <span class="hint">위에서부터 차례로, 끝나면 처음부터 다시</span>' +
+    '<div id="prows"></div><div class="row" style="margin-top:8px;max-width:520px"><button id="padd">+ 홍보물 한 줄</button><button id="prest">+ "나머지 전체" 한 줄</button></div>' +
+    '<p class="hint">예) 1줄 "나머지 전체 2바퀴" → 2줄 "진로취업현황조사 180초". 순서를 바꾸려면 ▲▼. 시간대를 넣으면 그 시간에만 나옵니다(예: 점심 11:30~13:30).</p>' +
+    '<div class="seq" id="pseq"></div>' +
+    '<button class="primary" id="psave" style="width:100%;margin-top:12px;padding:12px">이 TV 편성 저장</button>';
+  body.appendChild(c1); body.appendChild(c2);
+  var rows = (p.program || []).map(function (e) { return Object.assign({}, e); });
+  function opts(sel) {
+    return items.filter(function (i) { return true; }).map(function (i) { return '<option value="' + esc(i.id) + '"' + (i.id === sel ? ' selected' : '') + '>' + esc(String(i.title).slice(0, 24)) + '</option>'; }).join('');
+  }
+  function drawRows() {
+    var box = c2.querySelector('#prows'); box.innerHTML = '';
+    if (!rows.length) box.innerHTML = '<p class="hint">편성이 비어 있어요 → 체크한 홍보물을 차례로 한 번씩 보여 줍니다.</p>';
+    rows.forEach(function (r, i) {
+      var d = document.createElement('div'); d.className = 'prow';
+      d.innerHTML = '<span class="n">' + (i + 1) + '</span>' +
+        (r.type === 'rest' ? '<b style="min-width:140px">나머지 전체</b><input type="number" min="1" max="20" data-f="repeat" value="' + (r.repeat || 1) + '">바퀴'
+                           : '<select data-f="id">' + opts(r.id) + '</select><input type="number" min="1" max="20" data-f="repeat" value="' + (r.repeat || 1) + '">번') +
+        '<input type="number" min="0" max="900" data-f="seconds" value="' + (r.seconds || '') + '" placeholder="기본">초' +
+        '<input type="time" data-f="from" value="' + esc(r.from || '') + '">~<input type="time" data-f="to" value="' + esc(r.to || '') + '">' +
+        '<select data-f="days"><option' + (r.days === '매일' || !r.days ? ' selected' : '') + '>매일</option><option' + (r.days === '평일' ? ' selected' : '') + '>평일</option><option' + (r.days === '주말' ? ' selected' : '') + '>주말</option></select>' +
+        '<button data-m="up">▲</button><button data-m="down">▼</button><button class="danger" data-m="del">✕</button>';
+      d.querySelectorAll('[data-f]').forEach(function (inp) { inp.onchange = inp.oninput = function () { r[inp.dataset.f] = inp.type === 'number' ? +inp.value : inp.value; seq(); }; });
+      d.querySelector('[data-m=up]').onclick = function () { if (i) { rows.splice(i - 1, 0, rows.splice(i, 1)[0]); drawRows(); } };
+      d.querySelector('[data-m=down]').onclick = function () { if (i < rows.length - 1) { rows.splice(i + 1, 0, rows.splice(i, 1)[0]); drawRows(); } };
+      d.querySelector('[data-m=del]').onclick = function () { rows.splice(i, 1); drawRows(); };
+      if (r.type !== 'rest' && !r.id && items[0]) r.id = items[0].id;
+      box.appendChild(d);
+    });
+    seq();
+  }
+  function onIds() { return [].map.call(c1.querySelectorAll('[data-on]:checked'), function (i) { return i.dataset.on; }); }
+  function seq() {                                // 한 바퀴 재생 순서 미리보기
+    var on = onIds(), named = {}, out = [], tot = 0;
+    rows.forEach(function (r) { if (r.type !== 'rest') named[r.id] = 1; });
+    function add(it, secs, n) { for (var k = 0; k < n; k++) { var sec = secs || it.seconds || 15; out.push(esc(String(it.title).slice(0, 14)) + ' ' + (it.kind === '영상' && !secs && !it.seconds ? '(영상 끝까지)' : sec + '초')); tot += it.kind === '영상' && !secs && !it.seconds ? 0 : sec * (it.kind === '슬라이드' && it.media && it.media.slides ? it.media.slides.length : 1); } }
+    if (!rows.length) on.forEach(function (id) { byId[id] && add(byId[id], 0, 1); });
+    rows.forEach(function (r) {
+      var when = (r.from || r.to ? ' [' + (r.from || '00:00') + '~' + (r.to || '24:00') + ']' : '') + (r.days && r.days !== '매일' ? ' [' + r.days + ']' : '');
+      if (r.type === 'rest') { for (var k = 0; k < (r.repeat || 1); k++) on.forEach(function (id) { if (!named[id] && byId[id]) add(byId[id], r.seconds, 1); }); if (when) out.push('<i>' + when + '</i>'); }
+      else if (byId[r.id]) { add(byId[r.id], r.seconds, r.repeat || 1); if (when) out.push('<i>' + when + '</i>'); if (on.indexOf(r.id) < 0) out.push('<span style="color:#c0392b">(①에서 체크 안 됨 → 건너뜀)</span>'); }
+    });
+    $('pseq').innerHTML = '<b>한 바퀴 재생 순서</b> (약 ' + Math.round(tot / 60 * 10) / 10 + '분)<br>' + (out.join(' → ') || '보여줄 것이 없어요');
+  }
+  c1.addEventListener('change', seq);
+  c2.querySelector('#padd').onclick = function () { rows.push({ type: 'item', id: items[0] && items[0].id, repeat: 1, days: '매일' }); drawRows(); };
+  c2.querySelector('#prest').onclick = function () { rows.push({ type: 'rest', repeat: 1, days: '매일' }); drawRows(); };
+  c2.querySelector('#psave').onclick = function () {
+    this.disabled = true; var b = this;
+    call('apiSaveProgram', CODE, p.tv, rows, onIds()).then(function (np) { drawProg(np); toast(p.tv + ' 편성을 저장했어요. 2분 안에 TV에 반영됩니다.'); refresh(); })
+      .catch(err).then(function () { b.disabled = false; });
+  };
+  drawRows();
+}
+$('tvAdd').onclick = function () {
+  var t = { code: $('tvCode').value, name: $('tvName').value, place: $('tvPlace').value };
+  if (!t.code.trim()) return toast('TV 코드를 넣어 주세요');
+  call('apiSaveTv', CODE, t).then(function (list) { TVS = list; $('tvCode').value = $('tvName').value = $('tvPlace').value = ''; drawProgTvs(); toast('TV를 추가했어요'); }).catch(err);
+};
+
+/* ---------- ⑥ 부서·TV 관리 ---------- */
+function drawAdmin(a) {
+  $('deptList').innerHTML = '<table><tr><th>부서</th><th>접속코드</th><th>알림 메일</th><th>기본 TV</th><th></th></tr>' + a.depts.map(function (d) {
+    return '<tr><td><b>' + esc(d.dept) + '</b></td><td style="font-family:monospace;font-size:16px">' + esc(d.code) + '</td><td>' + esc(d.mail) + '</td><td>' + esc(d.tv) + '</td>' +
+      '<td><button style="padding:4px 10px;font-size:12px" onclick="newCode(\'' + esc(d.dept) + '\')">코드 새로 발급</button></td></tr>';
+  }).join('') + '</table>';
+}
+function newCode(dept) {
+  if (!confirm(dept + ' 접속코드를 새로 발급할까요? 지금 코드는 더 이상 쓸 수 없게 됩니다.')) return;
+  call('apiSaveDept', CODE, { dept: dept, newCode: true }).then(function (a) { drawAdmin(a); toast('새 코드를 발급했어요'); }).catch(err);
+}
+$('dAdd').onclick = function () {
+  var d = { dept: $('dName').value.trim(), mail: $('dMail').value.trim(), tv: $('dTv').value.trim().toUpperCase() };
+  if (!d.dept) return toast('부서 이름을 넣어 주세요');
+  call('apiSaveDept', CODE, d).then(function (a) { drawAdmin(a); $('dName').value = $('dMail').value = $('dTv').value = ''; toast(d.dept + ' 부서를 만들었어요. 표의 접속코드를 담당자에게 알려 주세요.'); }).catch(err);
+};
 
 function restore(id) { call('apiRestore', CODE, id).then(function (s) { draw(s); tab('wait'); toast('승인대기로 옮겼어요'); }).catch(err); }
 
