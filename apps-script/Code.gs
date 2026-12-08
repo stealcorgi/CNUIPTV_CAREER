@@ -17,11 +17,11 @@ var APP = {
   TABS: {
     content: ['ID', '상태', '출처', '부서', '원문주소', '원문키', '분류', '제목', '핵심1', '핵심2', '핵심3',
               '기간표시', '대상', '장소', '신청', '송출시작', '송출종료', 'TV', '이미지', '표시초',
-              '적합', '판단이유', '확인필요', '근거', '등록시각', '승인시각', '처리자', '수정횟수', '프롬프트버전', '토큰수', '템플릿', '형식', '미디어'],
+              '적합', '판단이유', '확인필요', '근거', '등록시각', '승인시각', '처리자', '수정횟수', '프롬프트버전', '토큰수', '템플릿', '형식', '미디어', 'QR주소'],
     tv:      ['코드', '이름', '위치', '부서', '마지막신호', '상태', '알림보냄', '플레이어버전'],
     dept:    ['부서', '담당메일', '접속코드', '자동승인', '기본TV', '기본템플릿'],
     source:  ['ID', '부서', '이름', '주소', '방식', 'TV', '상태', '본글목록', '마지막확인', '마지막결과', '연속실패', '등록시각', '확인시각', '요일', '최근일수'],
-    template:['ID', '이름', '부서', '기반', '배경', '글자색', '강조색', '배치', '등록시각', '영역', '포스터영역', '바탕색', 'AI판단', '제목영역', '제목색', 'QR영역'],
+    template:['ID', '이름', '부서', '기반', '배경', '글자색', '강조색', '배치', '등록시각', '영역', '포스터영역', '바탕색', 'AI판단', '제목영역', '제목색', 'QR영역', 'QR주소', '공지수'],
     program: ['TV', '순서', '종류', '콘텐츠ID', '반복', '표시초', '시작시각', '끝시각', '요일'],
     log:     ['시각', '단계', '콘텐츠ID', '내용', '소요ms', '토큰수', '결과'],
     eval:    ['평가ID', '원문주소', '정답_적합', '정답_제목', '정답_종료일', '버전', 'AI_적합', 'AI_제목', 'AI_종료일', '적합일치', '종료일일치', '실행회차', '시각']
@@ -117,8 +117,11 @@ function randomCode_(n) {
 function ss_() { return SpreadsheetApp.openById(prop_('SHEET_ID')); }
 function sheet_(k) { return ss_().getSheetByName(APP.TAB_NAMES[k]); }
 
+/* 머리줄에 새 열을 더했을 때 시트 폭이 모자라면 늘린다 */
+function cols_(sh, n) { var m = sh.getMaxColumns(); if (m < n) sh.insertColumnsAfter(m, n - m); return sh; }
+
 function readAll_(k) {
-  var sh = sheet_(k), last = sh.getLastRow();
+  var sh = cols_(sheet_(k), APP.TABS[k].length), last = sh.getLastRow();
   if (last < 2) return [];
   var head = APP.TABS[k], vals = sh.getRange(2, 1, last - 1, head.length).getValues();
   return vals.map(function (r, i) {
@@ -140,7 +143,7 @@ function append_(k, obj) {
 }
 
 function update_(k, row, obj) {
-  var head = APP.TABS[k], sh = sheet_(k);
+  var head = APP.TABS[k], sh = cols_(sheet_(k), APP.TABS[k].length);
   Object.keys(obj).forEach(function (h) {
     var c = head.indexOf(h);
     if (c >= 0) sh.getRange(row, c + 1).setValue(obj[h]);
@@ -259,7 +262,8 @@ function templateMap_() {
     m[t.ID] = { id: t.ID, name: t['이름'], dept: t['부서'], base: t['기반'] || 'navy', bg: t['배경'],
                 color: t['글자색'], accent: t['강조색'], layout: t['배치'] || 'split', bgColor: t['바탕색'] || '',
                 area: parseJson_(t['영역']), posterArea: parseJson_(t['포스터영역']),
-                titleArea: parseJson_(t['제목영역']), titleColor: t['제목색'] || '', qrArea: parseJson_(t['QR영역']) };
+                titleArea: parseJson_(t['제목영역']), titleColor: t['제목색'] || '', qrArea: parseJson_(t['QR영역']),
+                qrUrl: t['QR주소'] || '', perSlide: t['공지수'] || '' };
   });
   return m;
 }
@@ -274,7 +278,7 @@ function toSlide_(c, tmap) {
     id: c.ID, badge: c['분류'], dept: c['부서'], title: c['제목'],
     lines: [c['핵심1'], c['핵심2'], c['핵심3']].filter(String),
     period: c['기간표시'], target: c['대상'], place: c['장소'], apply: c['신청'],
-    url: c['원문주소'], image: c['이미지'], start: c['송출시작'], end: c['송출종료'],
+    url: c['원문주소'], qr: c['QR주소'] || '', image: c['이미지'], start: c['송출시작'], end: c['송출종료'],
     seconds: c['표시초'] === '' || c['표시초'] == null ? 15 : +c['표시초']
   };
 }
@@ -371,13 +375,14 @@ function apiSaveTemplate(code, t) {
                         '배치': t.layout || 'split', '등록시각': now_(), '바탕색': t.bgColor || '',
                         '영역': t.area ? JSON.stringify(t.area) : '', '포스터영역': t.posterArea ? JSON.stringify(t.posterArea) : '',
                         'AI판단': t.reason || '', '제목영역': t.titleArea ? JSON.stringify(t.titleArea) : '', '제목색': t.titleColor || '',
-                        'QR영역': t.qrArea ? JSON.stringify(t.qrArea) : '' });
+                        'QR영역': t.qrArea ? JSON.stringify(t.qrArea) : '', 'QR주소': t.qrUrl || '', '공지수': t.perSlide || '' });
   log_('템플릿', '', u.name + ' 템플릿 추가: ' + t.name, '', '', '완료');
   return templatesFor_(u);
 }
 
 /* 템플릿 시트 머리줄에 새 열(QR영역 등)이 없으면 채운다 */
-function tplHead_() { var h = APP.TABS.template; sheet_('template').getRange(1, 1, 1, h.length).setValues([h]); }
+function contentHead_() { var h = APP.TABS.content; cols_(sheet_('content'), h.length).getRange(1, 1, 1, h.length).setValues([h]); }
+function tplHead_() { var h = APP.TABS.template; cols_(sheet_('template'), h.length).getRange(1, 1, 1, h.length).setValues([h]); }
 
 /* 세부조정: 글자 칸·포스터·제목·QR 자리 바꾸기 (값은 화면 대비 %) */
 function apiUpdateTemplate(code, id, a) {
@@ -387,7 +392,8 @@ function apiUpdateTemplate(code, id, a) {
   function js(v) { return v && v.w > 0 ? JSON.stringify(v) : ''; }
   tplHead_();
   update_('template', hit._row, { '배치': 'custom', '영역': js(a.area), '포스터영역': js(a.posterArea), '제목영역': js(a.titleArea),
-                                  '제목색': a.titleColor || hit['제목색'] || '', 'QR영역': js(a.qrArea) });
+                                  '제목색': a.titleColor || hit['제목색'] || '', 'QR영역': js(a.qrArea),
+                                  'QR주소': a.qrUrl || '', '공지수': a.perSlide || '' });
   log_('템플릿', '', u.name + ' 템플릿 자리 조정: ' + hit['이름'], '', '', '완료');
   return templatesFor_(u);
 }
@@ -539,6 +545,7 @@ function apiSaveTv(code, t) {
 
 /* 승인(수정 포함): fields 가 있으면 고친 내용으로 저장 */
 function apiApprove(code, id, fields) {
+  if (fields && fields.qr != null) contentHead_();
   var u = auth_(code), c = findContent_(id);
   if (!c || !visible_(u, c)) throw new Error('콘텐츠를 찾을 수 없습니다');
   var upd = fieldsToRow_(fields || {});
@@ -581,7 +588,7 @@ function apiRestore(code, id) {
 
 function fieldsToRow_(f) {
   var map = { title: '제목', period: '기간표시', target: '대상', place: '장소', apply: '신청',
-              start: '송출시작', end: '송출종료', tvs: 'TV', seconds: '표시초', badge: '분류', template: '템플릿', image: '이미지' };
+              start: '송출시작', end: '송출종료', tvs: 'TV', seconds: '표시초', badge: '분류', template: '템플릿', image: '이미지', qr: 'QR주소' };
   var o = {};
   Object.keys(map).forEach(function (k) { if (f[k] != null) o[map[k]] = f[k]; });
   if (f.lines) { o['핵심1'] = f.lines[0] || ''; o['핵심2'] = f.lines[1] || ''; o['핵심3'] = f.lines[2] || ''; }

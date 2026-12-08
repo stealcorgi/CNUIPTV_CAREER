@@ -31,7 +31,7 @@
   .drop { border:3px dashed #b9c6dd; border-radius:16px; padding:34px 16px; text-align:center; background:#fafcff; cursor:pointer; }
   .drop.over { border-color:var(--blue); background:#eef3ff; }
   .drop b { font-size:20px; display:block; margin-bottom:6px; }
-  input[type=text], input[type=date], textarea, input[type=number] { font:inherit; width:100%; padding:11px 12px; border:1px solid var(--line); border-radius:10px; background:#fff; }
+  input[type=text], input[type=url], input[type=date], textarea, input[type=number] { font:inherit; width:100%; padding:11px 12px; border:1px solid var(--line); border-radius:10px; background:#fff; }
   textarea { min-height:64px; resize:vertical; }
   .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
   .row > * { flex:1; }
@@ -136,6 +136,19 @@
   .tune-ov .bx.off { display:none; }
   .tune-key label { display:inline-flex; align-items:center; gap:6px; margin:4px 14px 4px 0; font-size:15px; }
   .tune-key b { display:inline-block; width:14px; height:14px; border-radius:3px; }
+  .tune-ov .bx i { width:22px; height:22px; right:-11px; bottom:-11px; }
+  .tune-opt { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin:10px 0 12px; }
+  @media (max-width:760px) { .tune-opt { grid-template-columns:1fr; } }
+  .tune-opt > div { background:#f6f8fc; border-radius:12px; padding:12px 14px; display:flex; flex-direction:column; gap:6px; }
+  .tune-opt input[type=url] { padding:8px 10px; border:1px solid var(--line); border-radius:8px; font:inherit; }
+  .tune-opt .rd { display:flex; align-items:center; gap:6px; font-size:15px; }
+  .seg { display:flex; gap:6px; flex-wrap:wrap; }
+  .seg button { padding:8px 16px; border-radius:20px; }
+  .seg button.on { background:var(--blue); border-color:var(--blue); color:#fff; font-weight:700; }
+  .tune-num { margin-top:12px; font-size:14px; }
+  .tune-num td, .tune-num th { padding:5px 6px; text-align:center; vertical-align:middle; }
+  .tune-num input { width:72px; padding:5px 6px; border:1px solid var(--line); border-radius:8px; font:inherit; text-align:right; }
+  .tune-num b { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:6px; }
   .subnav { display:flex; gap:6px; margin:-6px 0 14px; flex-wrap:wrap; }
   .subnav button { padding:8px 16px; border-radius:20px; }
   .subnav button.on { background:var(--blue); border-color:var(--blue); color:#fff; font-weight:700; }
@@ -242,7 +255,18 @@
       <div class="row" style="margin-top:10px;align-items:center"><select id="uTpl" style="flex:1;padding:10px;border-radius:10px;border:1px solid var(--line)"></select>
         <label style="display:inline-flex;align-items:center;gap:6px;font-size:15px;white-space:nowrap"><input type="checkbox" id="uImg" checked style="width:18px;height:18px"> 포스터 있는 글로 보기</label></div>
       <div class="tune-key" id="uKey" style="margin:8px 0"></div>
+      <div class="tune-opt">
+        <div><b>한 화면에 보여줄 홍보 수</b>
+          <div class="seg" id="uPer"><button data-v="1">1개</button><button data-v="2">2개</button><button data-v="4">4개</button><button data-v="auto">알아서</button></div>
+          <span class="hint" id="uPerHint" style="margin:0"></span></div>
+        <div><b>QR코드 연결 주소</b>
+          <label class="rd"><input type="radio" name="uQr" value="src" checked> 각 글의 원문 주소 (기본)</label>
+          <label class="rd"><input type="radio" name="uQr" value="fix"> 모든 글을 이 주소로</label>
+          <input type="url" id="uQrUrl" placeholder="예: https://기업홈페이지 또는 학과 홈페이지" disabled>
+          <span class="hint" style="margin:0">글 하나만 바꾸려면 승인대기에서 그 글의 「QR코드 연결 주소」를 고치세요.</span></div>
+      </div>
       <div class="tune-wrap"><div class="preview" id="uPrev"></div><div class="tune-ov" id="uOv"></div></div>
+      <table class="tune-num" id="uNum"></table>
       <div class="row" style="margin-top:12px;align-items:flex-end">
         <div style="flex:1" id="uNameBox"><label class="hint" style="display:block;margin:0 0 4px">기본 템플릿은 그대로 두고 새 이름으로 저장돼요</label><input type="text" id="uName"></div>
         <button id="uReset">처음대로</button>
@@ -540,6 +564,9 @@ function editor(c, open) {
       '<div><label>장소</label><input type="text" data-k="place" value="' + esc(c.place) + '"></div></div>' +
       '<div class="row"><div><label>송출 시작</label><input type="date" data-k="start" value="' + esc(c.start) + '"></div>' +
       '<div><label>송출 끝</label><input type="date" data-k="end" value="' + esc(c.end) + '"></div></div>' +
+      '<label>QR코드 연결 주소 <span class="hint" style="margin:0">— 업체 채용 공고처럼 학교 게시판이 아닌 곳(기업 홈페이지 등)으로 보내려면 바꾸세요</span></label>' +
+      '<div class="row"><input type="url" data-k="qr" value="' + esc(c.qr || c.url || '') + '" placeholder="https://" style="flex:1">' +
+      (c.url ? '<button type="button" data-a="qrreset" style="white-space:nowrap">원문 주소로</button>' : '') + '</div>' +
       '<label>어느 TV에?</label><div class="tvs">' + tvBoxes + '</div>' +
       '<label>한 번에 보여줄 시간 (초' + (c.kind === '영상' ? ', 0 = 영상 끝까지' : c.kind === '슬라이드' ? ', 한 장당' : '') + ')</label><input type="number" data-k="seconds" min="0" max="600" value="' + esc(c.seconds) + '" style="max-width:120px">' +
       '<label>템플릿 (화면 디자인)</label><div class="tpl">' + TEMPLATES.map(function (t) {
@@ -556,6 +583,7 @@ function editor(c, open) {
     f.lines = f.lines.split('\n').map(function (s) { return s.trim(); }).filter(String).slice(0, 3);
     f.tvs = [].map.call(el.querySelectorAll('.tvs input:checked'), function (i) { return i.value; }).join(',');
     var tb = el.querySelector('.tpl button.on'); f.template = tb ? tb.dataset.t : (c.templateId || '');
+    f.qr = f.qr.trim(); if (f.qr === (c.url || '')) f.qr = '';
     return f;
   }
   function redraw() { var f = current(); preview(box, Object.assign({}, c, f, { template: tplDef(f.template, c.template) })); }
@@ -563,6 +591,8 @@ function editor(c, open) {
     b.onclick = function () { el.querySelectorAll('.tpl button').forEach(function (x) { x.classList.toggle('on', x === b); }); redraw(); };
   });
   el.addEventListener('input', redraw);
+  var qrr = el.querySelector('[data-a=qrreset]');
+  if (qrr) qrr.onclick = function () { el.querySelector('[data-k=qr]').value = c.url; redraw(); };
   setTimeout(redraw, 0);
   el.querySelector('[data-a=ok]').onclick = function () {
     var f = current();
@@ -693,7 +723,7 @@ function aShow() { $('aBox').style.display = ''; preview($('aPrev'), Object.assi
 })();
 
 /* 세부조정 — 글자 칸·포스터·제목·QR 상자를 끌어서 옮기고 크기 바꾸기 (값은 화면 대비 %) */
-var TUNE = { id: '', box: {}, orig: {} };
+var TUNE = { id: '', box: {}, orig: {}, per: 1, qr: '' };
 var TKEYS = [['area', '글자 칸', '#0f8c7e'], ['posterArea', '포스터', '#ef6464'], ['titleArea', '제목', '#a8834f'], ['qrArea', 'QR코드', '#2563eb']];
 function tuneDef(t) {
   if (!t) return {};
@@ -715,6 +745,7 @@ function measure() {                         // 지금 그려진 미리보기에
 function tuneTpl() {
   var t = tuneDef(tplById(TUNE.id)), b = TUNE.box;
   ['area', 'posterArea', 'titleArea', 'qrArea'].forEach(function (k) { if (b[k] && b[k].on) t[k] = { x: b[k].x, y: b[k].y, w: b[k].w, h: b[k].h }; else delete t[k]; });
+  t.perSlide = TUNE.per; if (TUNE.qr) t.qrUrl = TUNE.qr; else delete t.qrUrl;
   if (b.titleArea && b.titleArea.on && !t.titleColor) t.titleColor = t.color || '';
   t.layout = 'custom';
   return t;
@@ -722,6 +753,13 @@ function tuneTpl() {
 function tuneRender(first) {
   var it = Object.assign({}, SAMPLE, { template: first ? tuneDef(tplById(TUNE.id)) : tuneTpl() });
   if ($('uImg').checked) it.image = BASE + 'img/sample_poster.png'; else delete it.image;
+  var n = first ? 1 : (TUNE.per === 'auto' ? 4 : +TUNE.per || 1);
+  if (n > 1) {
+    var g = []; for (var i = 0; i < n; i++) g.push(Object.assign({}, it, { id: 's' + i, title: i ? ['신입생 멘토링 참가자 모집', '기업 채용설명회 안내', '현장실습 신청 안내'][i - 1] : it.title, image: i % 2 ? '' : it.image }));
+    it = { kind: '묶음', group: g, template: it.template };
+  }
+  $('uOv').style.display = n > 1 ? 'none' : '';
+  $('uPerHint').textContent = n > 1 ? (TUNE.per === 'auto' ? '건수에 맞춰 4개·2개·1개로 나눠요 (미리보기는 4개). ' : '') + '여러 개일 때는 글자 칸+포스터 칸을 합친 자리에 나눠 담아요. 자리를 바꾸려면 [1개]로 놓고 조정하세요.' : '';
   preview($('uPrev'), it);
 }
 function tuneOpen() {
@@ -731,7 +769,10 @@ function tuneOpen() {
   sel.value = TUNE.id;
   sel.onchange = function () { TUNE.id = sel.value; tuneLoad(); };
   $('uImg').onchange = function () { tuneRender(); };
-  $('uReset').onclick = function () { TUNE.box = JSON.parse(JSON.stringify(TUNE.orig)); tuneRender(); tuneBoxes(); };
+  $('uReset').onclick = function () { TUNE.box = JSON.parse(JSON.stringify(TUNE.orig)); TUNE.per = TUNE.origPer; TUNE.qr = TUNE.origQr; tuneOpts(); tuneRender(); tuneBoxes(); };
+  $('uPer').querySelectorAll('button').forEach(function (b) { b.onclick = function () { TUNE.per = b.dataset.v === 'auto' ? 'auto' : +b.dataset.v; tuneOpts(); tuneRender(); }; });
+  document.querySelectorAll('[name=uQr]').forEach(function (r) { r.onchange = function () { $('uQrUrl').disabled = r.value !== 'fix' || !r.checked; if (r.value === 'src' && r.checked) TUNE.qr = ''; else TUNE.qr = $('uQrUrl').value.trim(); tuneRender(); }; });
+  $('uQrUrl').oninput = function () { TUNE.qr = this.value.trim(); clearTimeout(this._t); this._t = setTimeout(tuneRender, 400); };
   $('uSave').onclick = tuneSave;
   tuneLoad();
 }
@@ -739,6 +780,8 @@ function tuneLoad() {
   var t = tplById(TUNE.id);
   $('uNameBox').style.visibility = t.builtin ? 'visible' : 'hidden';
   $('uName').value = t.builtin ? t.name + ' (조정)' : t.name;
+  var d0 = tuneDef(t); TUNE.per = TUNE.origPer = d0.perSlide === 'auto' ? 'auto' : (+d0.perSlide || 1); TUNE.qr = TUNE.origQr = d0.qrUrl || '';
+  tuneOpts();
   tuneRender(true);
   setTimeout(function () {                   // 미리보기를 그린 뒤 실제 자리를 재서 상자로 만든다
     var m = measure(), b = {};
@@ -752,7 +795,33 @@ function tuneLoad() {
     tuneRender(); tuneBoxes();
   }, 120);
 }
+function tuneOpts() {
+  $('uPer').querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', String(TUNE.per) === b.dataset.v); });
+  document.querySelector('[name=uQr][value=' + (TUNE.qr ? 'fix' : 'src') + ']').checked = true;
+  $('uQrUrl').disabled = !TUNE.qr; $('uQrUrl').value = TUNE.qr;
+}
+function tuneNums() {                         // 숫자로 위치·크기 고치기 (화면 대비 %)
+  var tb = $('uNum');
+  tb.innerHTML = '<tr><th></th><th>가로 위치</th><th>세로 위치</th><th>너비</th><th>높이</th></tr>' + TKEYS.filter(function (k) { return TUNE.box[k[0]].on; }).map(function (k) {
+    var v = TUNE.box[k[0]];
+    return '<tr><td style="text-align:left"><b style="background:' + k[2] + '"></b>' + k[1] + '</td>' + ['x', 'y', 'w', 'h'].map(function (f) {
+      var dis = k[0] === 'qrArea' && f === 'h';
+      return '<td><input type="number" step="0.5" min="0" max="100" data-k="' + k[0] + '" data-f="' + f + '" value="' + v[f] + '"' + (dis ? ' disabled title="QR은 정사각형이라 너비에 맞춰져요"' : '') + '>%</td>';
+    }).join('') + '</tr>';
+  }).join('');
+  tb.querySelectorAll('input').forEach(function (i) {
+    i.onchange = function () {
+      var v = TUNE.box[i.dataset.k], f = i.dataset.f, n = Math.max(0, Math.min(100, +i.value || 0));
+      if (f === 'w' || f === 'h') n = Math.max(3, n);
+      v[f] = n;
+      if (v.x + v.w > 100) v.x = r1(100 - v.w); if (v.y + v.h > 100) v.y = r1(100 - v.h);
+      if (i.dataset.k === 'qrArea') v.h = r1(v.w * 16 / 9);
+      tuneRender(); tuneBoxes();
+    };
+  });
+}
 function tuneBoxes() {
+  tuneNums();
   var ov = $('uOv'); ov.innerHTML = '';
   $('uKey').innerHTML = TKEYS.map(function (k) {
     return '<label><input type="checkbox" data-k="' + k[0] + '"' + (TUNE.box[k[0]].on ? ' checked' : '') + (k[0] === 'area' ? ' disabled' : '') + '><b style="background:' + k[2] + '"></b>' + k[1] + '</label>';
@@ -776,13 +845,15 @@ function tuneBoxes() {
         } else { v.x = r1(Math.max(0, Math.min(100 - o.w, o.x + dx))); v.y = r1(Math.max(0, Math.min(100 - o.h, o.y + dy))); }
         pos();
       };
-      d.onpointerup = function () { d.onpointermove = null; d.onpointerup = null; tuneRender(); };
+      d.onpointerup = function () { d.onpointermove = null; d.onpointerup = null; tuneRender(); tuneNums(); };
     };
   });
 }
 function tuneSave() {
   var t = tplById(TUNE.id), def = tuneTpl(), btn = $('uSave');
-  var areas = { area: def.area, posterArea: def.posterArea || null, titleArea: def.titleArea || null, titleColor: def.titleColor || '', qrArea: def.qrArea || null };
+  if (TUNE.qr && !/^https?:\/\//i.test(TUNE.qr)) return toast('QR 주소는 http:// 또는 https:// 로 시작해야 해요');
+  var areas = { area: def.area, posterArea: def.posterArea || null, titleArea: def.titleArea || null, titleColor: def.titleColor || '', qrArea: def.qrArea || null,
+                perSlide: TUNE.per === 1 ? '' : String(TUNE.per), qrUrl: TUNE.qr || '' };
   btn.disabled = true;
   var p;
   if (t.builtin) {
