@@ -6,7 +6,7 @@
  *   모든 단계는 '로그' 탭에 시간·토큰과 함께 남는다(설명서의 활용과정·검증 근거).
  */
 
-var PROMPT_VERSION = 'v1.1';   // v1.1: 본문 이미지까지 읽기, 확인필요 항목 한글 표시
+var PROMPT_VERSION = 'v1.2';   // v1.1: 본문 이미지까지 읽기, 확인필요 항목 한글 표시 / v1.2: 게시판 자동 확인(목록 추출 프롬프트 ②)
 var GEMINI_MODEL = 'gemini-3.5-flash';   // 2026-12-08 확인: 2.5-flash 는 신규 사용자 사용 불가(404)
 
 /* ---------- 프롬프트 ① 판단·추출 ---------- */
@@ -68,6 +68,9 @@ var COMMAND_TOOLS = [{
       parameters: { type: 'OBJECT', properties: { content_id: { type: 'STRING' } }, required: ['content_id'] } },
     { name: 'extend_content', description: '송출 종료일을 바꾼다',
       parameters: { type: 'OBJECT', properties: { content_id: { type: 'STRING' }, end_date: { type: 'STRING' } }, required: ['content_id', 'end_date'] } },
+    { name: 'watch_board', description: '게시판 주소를 등록해 매일 아침 새 글을 자동으로 확인한다',
+      parameters: { type: 'OBJECT', properties: { url: { type: 'STRING' }, name: { type: 'STRING' },
+        tv_codes: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['url'] } },
     { name: 'show_status', description: 'TV별로 지금 송출 중인 목록을 보여 준다',
       parameters: { type: 'OBJECT', properties: { tv_code: { type: 'STRING' } } } },
     { name: 'ask_user', description: '요청이 모호할 때 직원에게 되묻는다',
@@ -167,7 +170,8 @@ function analyze_(input) {
     '송출시작': today_(), '송출종료': check.end, 'TV': input.tvs || '', '이미지': imageId, '표시초': 15,
     '적합': check.suitable ? 'Y' : 'N', '판단이유': check.reason, '확인필요': check.needs.join(', '),
     '근거': (ai.evidence || []).map(function (e) { return e.field + ': "' + e.quote + '"'; }).join('\n').slice(0, 2000),
-    '등록시각': now_(), '수정횟수': 0, '프롬프트버전': PROMPT_VERSION, '토큰수': r.tokens
+    '등록시각': now_(), '수정횟수': 0, '프롬프트버전': PROMPT_VERSION, '토큰수': r.tokens,
+    '템플릿': input.template || ''
   };
   append_('content', row);
   step('초안 저장', check.suitable ? '승인대기로 등록' : 'AI제외로 기록(사람이 되살릴 수 있음)');
@@ -215,7 +219,7 @@ function apiUpload(code, payload) {
     return Utilities.newBlob(Utilities.base64Decode(f.data), f.mime, f.name);
   });
   var input = { source: '콘솔 올리기', dept: u.dept || '진로취업', by: u.name, files: files,
-                body: payload.text || '', url: payload.url || '', tvs: u.defaultTv || '' };
+                body: payload.text || '', url: payload.url || '', tvs: u.defaultTv || '', template: u.defaultTemplate || '' };
   if (payload.url && !files.length) {
     var page = readLink_(payload.url);
     if (page.error) throw new Error(page.error);
@@ -267,6 +271,8 @@ function readLink_(url) {
 
 function URL_(rel, base) {          // Apps Script 에는 URL 클래스가 없어서 간단히 절대주소로
   if (/^https?:\/\//.test(rel)) return rel;
+  if (/^\/\//.test(rel)) return 'https:' + rel;
+  if (rel.charAt(0) === '?') return base.split('?')[0] + rel;
   var m = base.match(/^(https?:\/\/[^\/]+)(\/.*)?$/);
   return rel.charAt(0) === '/' ? m[1] + rel : base.replace(/[^\/]*$/, '') + rel;
 }
@@ -315,7 +321,7 @@ function ingestBatch_(items) {
       var d = depts[it.dept || '진로취업'] || {};
       var card = analyze_({ source: '포털 ' + (it.board || ''), board: it.board, dept: it.dept || '진로취업', key: key,
                             url: it.url, title: it.title, body: (it.posted ? '[게시일] ' + it.posted + '\n' : '') + (it.body || ''),
-                            files: files, tvs: d['기본TV'] || '' });
+                            files: files, tvs: d['기본TV'] || '', template: d['기본템플릿'] || '' });
       made.push(card);
     } catch (e) { log_('수집', '', key + ' 오류: ' + e, '', '', '실패'); }
   });
@@ -381,6 +387,8 @@ function describeCall_(u, call) {
       return { kind: 'confirm', call: call, text: '「' + c['제목'] + '」 송출을 중지할까요?' };
     case 'extend_content':
       return { kind: 'confirm', call: call, text: '「' + c['제목'] + '」 종료일을 ' + a.end_date + '(으)로 바꿀까요?' };
+    case 'watch_board':
+      return { kind: 'confirm', call: call, text: (a.name ? '「' + a.name + '」 ' : '') + a.url + '\n이 게시판을 매일 아침 8시 30분에 확인해서, 새 글이 있으면 TV용 초안을 만들어 승인 요청할까요?' };
     case 'show_status':
       var st = apiState_(u), lines = st.live.filter(function (x) { return !a.tv_code || tvMatch_(x.tvs, a.tv_code); })
         .map(function (x) { return '· ' + x.title + ' (~' + x.end + ', ' + (x.tvs || '전체') + ')'; });
@@ -398,6 +406,7 @@ function apiState_(u) {
 
 /* 2단계: 사람이 [확인]을 누르면 실행 */
 function apiRunCommand(code, call) {
+  if (call.name === 'watch_board') { var w = apiWatch(code, call.args.url, call.args.name, (call.args.tv_codes || []).join(',')); return { watch: w, state: apiState(code) }; }
   var u = auth_(code), a = call.args || {}, c = findContent_(a.content_id);
   if (!c || !visible_(u, c)) throw new Error('콘텐츠를 찾을 수 없습니다');
   if (call.name === 'schedule_content') {
@@ -410,4 +419,150 @@ function apiRunCommand(code, call) {
   } else throw new Error('실행할 수 없는 명령');
   log_('명령 실행', c.ID, u.name + ' 확인 → ' + call.name + ' ' + JSON.stringify(a), '', '', '완료');
   return apiState(code);
+}
+
+
+/* ================= 입력 경로 ④ 게시판 자동 확인 (주소만 등록하면 매일 아침) ================= */
+
+/* ---------- 프롬프트 ② 게시판 목록에서 게시글 줄 고르기 ---------- */
+var LIST_PROMPT = [
+  '아래는 한 웹 게시판 목록 페이지에서 뽑은 "줄" 목록이다(번호 | 줄의 글자).',
+  '게시글(공지 고정글 포함)에 해당하는 줄만 고르고, 각 줄의 글 제목과 게시일을 돌려줘라.',
+  '메뉴, 페이지 번호, 배너, 로그인·검색·SNS 링크, 첨부파일 이름만 있는 줄은 빼라.',
+  '게시일은 YYYY-MM-DD 로 바꾸고(연도가 없으면 오늘 {{TODAY}} 기준 가장 가까운 과거), 줄에 날짜가 없으면 "".'
+].join('\n');
+
+var LIST_SCHEMA = {
+  type: 'OBJECT',
+  properties: { posts: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
+    n: { type: 'INTEGER' }, title: { type: 'STRING' }, date: { type: 'STRING' } }, required: ['n', 'title', 'date'] } } },
+  required: ['posts']
+};
+
+function isLoginUrl_(url) { return /capd\.jnu\.ac\.kr|portal\.jnu\.ac\.kr|sso\.jnu\.ac\.kr/i.test(url); }
+
+function parseSeen_(v) { try { var a = JSON.parse(v || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+
+/* 게시판 목록 페이지 → [{title, url, date}] (최신순, 최대 40개) */
+function listPosts_(url) {
+  var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true });
+  if (res.getResponseCode() >= 400) throw new Error('게시판을 열 수 없어요 (HTTP ' + res.getResponseCode() + ')');
+  var html = res.getContentText().replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ');
+  var chunks = html.split(/<tr[\s>]|<li[\s>]/i), rows = [], seen = {};
+  chunks.forEach(function (ch) {
+    var m = ch.match(/<a[^>]+href=["']([^"'#][^"']*)["']/i);
+    if (!m || /^(javascript|mailto|tel):/i.test(m[1])) return;
+    var href = URL_(m[1].replace(/&amp;/g, '&'), url);
+    if (seen[href]) return;
+    var text = ch.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+    if (text.length < 8) return;
+    seen[href] = 1;
+    rows.push({ href: href, text: text.slice(0, 160) });
+  });
+  rows = rows.slice(0, 90);
+  if (!rows.length) return [];
+  var listText = rows.map(function (r, i) { return i + ' | ' + r.text; }).join('\n');
+  var r = gemini_([{ text: listText }], { system: LIST_PROMPT.replace('{{TODAY}}', today_()), schema: LIST_SCHEMA });
+  var out = (JSON.parse(r.text).posts || []).filter(function (p) { return rows[p.n]; }).map(function (p) {
+    return { title: p.title, url: rows[p.n].href, date: /^\d{4}-\d{2}-\d{2}$/.test(p.date) ? p.date : '' };
+  });
+  log_('목록 읽기', '', url + ' → 게시글 ' + out.length + '개 (후보 줄 ' + rows.length + '개)', r.ms, r.tokens, '정상');
+  return out.slice(0, 40);
+}
+
+function sourcesFor_(u) {
+  return readAll_('source').filter(function (s) { return u.role === 'admin' || s['부서'] === u.dept; }).map(function (s) {
+    return { id: s.ID, name: s['이름'], url: s['주소'], type: s['방식'], dept: s['부서'], status: s['상태'], tvs: s['TV'],
+             lastChecked: s['마지막확인'], lastResult: s['마지막결과'] };
+  });
+}
+
+/* 게시판 등록. 공개 게시판은 지금 한 번 읽어 보고, 최근 7일 안의 글 3개까지는 바로 초안으로 만든다. */
+function apiWatch(code, url, name, tvs) {
+  var u = auth_(code);
+  url = String(url || '').trim();
+  if (!/^https?:\/\//.test(url)) throw new Error('게시판 주소(https://…)를 넣어 주세요');
+  var dup = null;
+  readAll_('source').forEach(function (s) { if (s['주소'] === url && s['상태'] === '사용') dup = s; });
+  if (dup) return { kind: 'exists', message: '이미 매일 확인하고 있는 게시판이에요 (' + dup['이름'] + ').' };
+  var dept = u.dept || '진로취업', d = {};
+  readAll_('dept').forEach(function (x) { if (x['부서'] === dept) d = x; });
+  tvs = tvs || u.defaultTv || d['기본TV'] || '';
+  var id = 'S' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss');
+
+  if (isLoginUrl_(url)) {
+    append_('source', { 'ID': id, '부서': dept, '이름': name || '포털 게시판', '주소': url, '방식': '로그인', 'TV': tvs, '상태': '사용',
+                        '본글목록': '[]', '마지막결과': '사무실 PC 수집기가 확인 예정', '연속실패': 0, '등록시각': now_() });
+    log_('게시판 등록', '', u.name + ' 로그인 게시판 등록: ' + url, '', '', '로그인');
+    return { kind: 'login', message: '학교 로그인이 필요한 게시판이라, 사무실 PC의 수집기가 매일 아침 포털 로그인 상태로 확인합니다. ' +
+             '로그인이 풀려 있으면 "포털 로그인 필요" 알림을 드려요.' };
+  }
+
+  var posts = listPosts_(url);
+  if (!posts.length) throw new Error('이 주소에서 게시글 목록을 찾지 못했어요. 게시판 "목록" 페이지 주소인지 확인해 주세요.');
+  var weekAgo = addDays_(today_(), -7), recent = posts.filter(function (p) { return p.date && p.date >= weekAgo; }).slice(0, 3);
+  var cards = [];
+  recent.forEach(function (p) {
+    try {
+      var page = readLink_(p.url);
+      if (page.error) return;
+      cards.push(analyze_({ source: '게시판 ' + (name || ''), dept: dept, url: p.url, key: p.url, title: p.title,
+                            body: page.text, files: page.images || [], tvs: tvs, template: d['기본템플릿'] || '' }));
+    } catch (e) { log_('게시판 등록', '', p.url + ' 오류: ' + e, '', '', '실패'); }
+  });
+  append_('source', { 'ID': id, '부서': dept, '이름': name || '게시판', '주소': url, '방식': '공개', 'TV': tvs, '상태': '사용',
+                      '본글목록': JSON.stringify(posts.map(function (p) { return p.url; })), '마지막확인': now_(),
+                      '마지막결과': '등록: 글 ' + posts.length + '개 확인, 최근 글 ' + cards.length + '건 초안', '연속실패': 0, '등록시각': now_() });
+  log_('게시판 등록', '', u.name + ' 공개 게시판 등록: ' + url + ' (글 ' + posts.length + '개)', '', '', '사용');
+  return { kind: 'public', count: posts.length, latest: posts.slice(0, 5), cards: cards,
+           message: '게시글 ' + posts.length + '개를 찾았어요. 앞으로 평일 아침 8시 30분마다 새 글을 확인합니다.' +
+                    (cards.length ? ' 최근 7일 글 ' + cards.length + '건은 지금 초안으로 만들었어요.' : '') };
+}
+
+function apiStopWatch(code, id) {
+  var u = auth_(code), hit = null;
+  readAll_('source').forEach(function (s) { if (s.ID === id) hit = s; });
+  if (!hit || (u.role !== 'admin' && hit['부서'] !== u.dept)) throw new Error('게시판을 찾을 수 없습니다');
+  update_('source', hit._row, { '상태': '중지' });
+  log_('게시판 중지', '', u.name + ' ' + hit['이름'] + ' 자동 확인 중지', '', '', '중지');
+  return apiState(code);
+}
+
+/* 평일 08:30 트리거: 등록된 공개 게시판의 새 글 → 초안 → 승인 요청 메일 (로그인 게시판은 사무실 PC 수집기 담당) */
+function watchBoards() {
+  var dow = +Utilities.formatDate(new Date(), 'Asia/Seoul', 'u');
+  if (dow > 5) return;
+  var budget = 15, made = [], keys = {}, depts = {};
+  readAll_('content').forEach(function (c) { if (c['원문키']) keys[c['원문키']] = 1; });
+  readAll_('dept').forEach(function (d) { depts[d['부서']] = d; });
+  readAll_('source').forEach(function (s) {
+    if (s['방식'] !== '공개' || s['상태'] !== '사용') return;
+    var seen = parseSeen_(s['본글목록']), result;
+    try {
+      var posts = listPosts_(s['주소']), fresh = posts.filter(function (p) { return seen.indexOf(p.url) < 0 && !keys[p.url]; });
+      var old = addDays_(today_(), -14), n = 0;
+      fresh.forEach(function (p) {
+        seen.push(p.url);
+        if (budget <= 0 || (p.date && p.date < old)) return;
+        budget--;
+        try {
+          var page = readLink_(p.url);
+          if (page.error) return;
+          var d = depts[s['부서']] || {};
+          made.push(analyze_({ source: '게시판 ' + s['이름'], dept: s['부서'], url: p.url, key: p.url, title: p.title,
+                               body: page.text, files: page.images || [], tvs: s['TV'], template: d['기본템플릿'] || '' }));
+          keys[p.url] = 1; n++;
+        } catch (e) { log_('게시판 확인', '', p.url + ' 오류: ' + e, '', '', '실패'); }
+      });
+      result = '새 글 ' + fresh.length + '건, 초안 ' + n + '건';
+      update_('source', s._row, { '본글목록': JSON.stringify(seen.slice(-300)), '마지막확인': now_(), '마지막결과': result, '연속실패': 0 });
+    } catch (e) {
+      var fails = (+s['연속실패'] || 0) + 1;
+      update_('source', s._row, { '마지막확인': now_(), '마지막결과': '실패: ' + String(e.message || e).slice(0, 80), '연속실패': fails });
+      if (fails === 3) notifyAdmin_('게시판 확인 실패 3회', s['이름'] + ' (' + s['주소'] + ')\n' + e);
+    }
+  });
+  var waits = made.filter(function (c) { return c.status === APP.STATUS.WAIT; });
+  if (waits.length) sendApprovalMail_(waits, made.length - waits.length);
+  log_('게시판 확인', '', '초안 ' + made.length + '건 (승인대기 ' + waits.length + ')', '', '', '정상');
 }

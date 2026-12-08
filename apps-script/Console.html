@@ -57,6 +57,18 @@
   .answer { margin-top:10px; padding:12px 14px; border-radius:12px; background:#eef3ff; white-space:pre-wrap; }
   table { width:100%; border-collapse:collapse; font-size:13px; } td, th { border-bottom:1px solid var(--line); padding:6px; text-align:left; vertical-align:top; }
   #login { max-width:380px; margin:10vh auto; }
+  .tpl { display:flex; gap:6px; flex-wrap:wrap; }
+  .tpl button { padding:6px 12px; font-size:13px; }
+  .tpl button.on { border-color:var(--blue); color:var(--blue); background:#eef3ff; font-weight:700; }
+  .tgal { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:12px; margin-top:10px; }
+  .tgal .t { border:1px solid var(--line); border-radius:12px; padding:8px; }
+  .tgal .t.def { border:2px solid var(--blue); }
+  .tgal .t b { display:block; margin:6px 0 4px; font-size:14px; }
+  .tgal .t button { padding:4px 10px; font-size:12px; }
+  .watch { display:flex; gap:8px; align-items:flex-start; margin-top:8px; font-size:15px; }
+  .watch input { width:20px; height:20px; margin-top:2px; }
+  .src { padding:8px 0; border-bottom:1px solid var(--line); display:flex; gap:10px; align-items:center; }
+  .src .body { flex:1; min-width:0; } .src .u { font-size:12px; color:var(--muted); word-break:break-all; }
   #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#0b1f3a; color:#fff; padding:12px 20px; border-radius:12px; display:none; z-index:9; }
 </style>
 </head>
@@ -91,6 +103,8 @@
         <input type="file" id="file" accept="image/*,application/pdf" style="display:none"></div>
       <div id="fileName" class="hint"></div>
       <div class="row" style="margin-top:12px"><input type="text" id="link" placeholder="또는 홍보 글 주소(링크)를 붙여 넣기"></div>
+      <label class="watch"><input type="checkbox" id="watch"><span><b>이 주소는 게시판이에요 — 매일 아침 새 글을 자동으로 가져와 주세요</b><br>
+        <span class="hint" style="margin:0">평일 8시 30분마다 새 글을 확인해 초안을 만들고 승인 메일을 보냅니다. 학교 로그인이 필요한 포털 게시판도 등록할 수 있어요.</span></span></label>
       <div style="margin-top:12px"><textarea id="text" placeholder="또는 한 문장으로 말하기 — 예: 「겨울 취업캠프 모집 공고 TV1에 다음 주 금요일까지 띄워 줘」, 「취업캠프 송출 내려 줘」"></textarea></div>
       <button class="primary" id="goBtn" style="width:100%;margin-top:12px;padding:14px;font-size:18px">AI에게 맡기기</button>
       <p class="hint">파일·링크가 있으면 슬라이드 초안을 만들고, 문장만 있으면 명령으로 알아듣습니다. 실제 송출은 항상 [확인]을 눌러야 시작됩니다.</p>
@@ -98,6 +112,30 @@
       <div class="answer" id="answer" style="display:none"></div>
     </div>
     <div id="draft"></div>
+
+    <div class="card"><b>📡 매일 자동으로 확인하는 게시판</b>
+      <div id="srcList"></div>
+      <p class="hint">추가하려면 위 칸에 게시판 <b>목록</b> 주소를 넣고 "매일 아침 새 글을 자동으로" 를 체크한 뒤 [AI에게 맡기기]. 한 문장으로 「이 게시판 매일 확인해 줘 https://…」 라고 해도 됩니다.</p></div>
+
+    <details class="card" id="tplBox"><summary><b>🎨 템플릿 (TV 화면 디자인)</b> <span class="hint">— 고르거나 우리 부서 것을 만들 수 있어요</span></summary>
+      <p class="hint">파란 테두리 = 우리 부서 기본 템플릿. 새 초안은 이 템플릿으로 만들어지고, 초안마다 바꿀 수도 있어요.</p>
+      <div class="tgal" id="tplGal"></div>
+      <div class="card" style="margin-top:14px;background:#fafcff">
+        <b>+ 우리 부서 템플릿 만들기</b>
+        <div class="grid" style="margin-top:8px">
+          <div><div class="preview" id="tplPrev"></div><p class="hint">미리보기 (예시 문구)</p></div>
+          <div class="f">
+            <label>이름</label><input type="text" id="tName" placeholder="예: 진로취업 겨울 테마">
+            <label>배경 그림 (선택, 가로 16:9 JPG·PNG)</label><input type="file" id="tFile" accept="image/*">
+            <div class="row"><div><label>바탕</label><select id="tBase" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--line)"></select></div>
+              <div><label>배치</label><select id="tLayout" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--line)"><option value="split">글자 크게 (기본)</option><option value="poster">포스터 크게</option></select></div></div>
+            <div class="row"><div><label>글자색</label><input type="color" id="tColor" value="#ffffff" style="width:100%;height:42px"></div>
+              <div><label>강조색 (제목 띠·버튼)</label><input type="color" id="tAccent" value="#ffc845" style="width:100%;height:42px"></div></div>
+            <button class="primary" id="tSave" style="width:100%;margin-top:12px">이 템플릿 저장</button>
+          </div>
+        </div>
+      </div>
+    </details>
   </section>
 
   <!-- ② 승인대기 -->
@@ -117,7 +155,7 @@
 <div id="toast"></div>
 
 <script>
-var CODE = '', USER = null, TVS = [], STATE = null, FILE = null, PENDING = null, BASE = '<?= playerBase ?>';
+var CODE = '', USER = null, TVS = [], TEMPLATES = [], TFILE = null, STATE = null, FILE = null, PENDING = null, BASE = '<?= playerBase ?>';
 var $ = function (id) { return document.getElementById(id); };
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function toast(t) { var el = $('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(el._t); el._t = setTimeout(function () { el.style.display = 'none'; }, 3500); }
@@ -134,7 +172,7 @@ function err(e) { toast('⚠ ' + (e && e.message || e)); }
 function login(code) {
   $('loginBtn').disabled = true;
   call('apiLogin', code).then(function (r) {
-    CODE = code; USER = r.user; TVS = r.tvs;
+    CODE = code; USER = r.user; TVS = r.tvs; TEMPLATES = r.templates || [];
     try { localStorage.setItem('tvh-code', code); } catch (e) {}
     $('login').style.display = 'none'; $('app').style.display = 'block'; $('roleBtn').style.display = '';
     $('who').textContent = USER.role === 'admin' ? '관리자' : USER.dept + ' 담당자';
@@ -207,6 +245,8 @@ $('goBtn').onclick = function () {
   var link = $('link').value.trim(), text = $('text').value.trim();
   $('answer').style.display = 'none'; $('draft').innerHTML = '';
   if (!FILE && !link && /https?:\/\//.test(text)) { link = text.match(/https?:\/\/\S+/)[0]; }
+  if (link && !FILE && !$('watch').checked && /매일|아침마다|자동으로|새 ?글/.test(text)) $('watch').checked = true;
+  if (link && $('watch').checked) return watch(link, text.replace(link, '').replace(/(매일|아침마다|자동으로|새 ?글|확인해 ?줘|가져와 ?줘|게시판)/g, '').trim());
   if (!FILE && !link) {
     if (!text) return toast('포스터, 링크, 문장 중 하나를 넣어 주세요');
     return command(text);
@@ -228,6 +268,21 @@ $('goBtn').onclick = function () {
     .then(function () { $('goBtn').disabled = false; });
 };
 
+/* 게시판 자동 확인 등록 */
+function watch(link, name) {
+  $('goBtn').disabled = true;
+  $('steps').style.display = ''; $('steps').innerHTML = '<li class="now">게시판 목록을 읽고 게시글을 찾고 있어요 (30초쯤 걸려요)</li>';
+  call('apiWatch', CODE, link, name.slice(0, 20), '').then(function (r) {
+    $('steps').style.display = 'none';
+    var a = $('answer'); a.style.display = '';
+    a.innerHTML = (r.kind === 'login' ? '🔒 ' : r.kind === 'exists' ? 'ℹ ' : '✓ ') + esc(r.message) +
+      (r.latest && r.latest.length ? '<div class="hint" style="margin-top:6px">찾은 최신 글: ' + r.latest.map(function (p) { return esc(p.title) + (p.date ? ' (' + esc(p.date.slice(5)) + ')' : ''); }).join(' · ') + '</div>' : '');
+    (r.cards || []).forEach(function (c) { if (c.status === '승인대기') $('draft').appendChild(editor(c, true)); });
+    $('link').value = ''; $('text').value = ''; $('watch').checked = false;
+    refresh();
+  }).catch(function (e) { $('steps').style.display = 'none'; err(e); }).then(function () { $('goBtn').disabled = false; });
+}
+
 /* 한 문장 명령: 해석 → 확인 카드 → [확인] 시 실행 */
 function command(text) {
   $('goBtn').disabled = true;
@@ -239,7 +294,11 @@ function command(text) {
       a.innerHTML += '<div class="row" style="margin-top:10px"><button class="primary" id="cmdOk">확인 (실행)</button><button id="cmdNo">취소</button></div>';
       $('cmdOk').onclick = function () {
         this.disabled = true;
-        call('apiRunCommand', CODE, PENDING).then(function (s) { draw(s); a.textContent = '✓ 처리했어요.'; $('text').value = ''; }).catch(err);
+        call('apiRunCommand', CODE, PENDING).then(function (s) {
+          if (s.watch) { a.textContent = '✓ ' + s.watch.message; draw(s.state); (s.watch.cards || []).forEach(function (c) { if (c.status === '승인대기') $('draft').appendChild(editor(c, true)); }); }
+          else { draw(s); a.textContent = '✓ 처리했어요.'; }
+          $('text').value = '';
+        }).catch(err);
       };
       $('cmdNo').onclick = function () { a.style.display = 'none'; };
     }
@@ -268,6 +327,10 @@ function editor(c, open) {
       '<div class="row"><div><label>송출 시작</label><input type="date" data-k="start" value="' + esc(c.start) + '"></div>' +
       '<div><label>송출 끝</label><input type="date" data-k="end" value="' + esc(c.end) + '"></div></div>' +
       '<label>어느 TV에?</label><div class="tvs">' + tvBoxes + '</div>' +
+      '<label>템플릿 (화면 디자인)</label><div class="tpl">' + TEMPLATES.map(function (t) {
+        var on = (c.templateId || USER.defaultTemplate || 'navy') === t.id;
+        return '<button type="button" data-t="' + esc(t.id) + '"' + (on ? ' class="on"' : '') + '>' + esc(t.name) + '</button>';
+      }).join('') + '</div>' +
       '<div class="row" style="margin-top:14px"><button class="primary" data-a="ok">승인하고 송출</button><button class="danger" data-a="no">반려</button></div>' +
     '</div></div>';
   var box = el.querySelector('.preview');
@@ -276,9 +339,13 @@ function editor(c, open) {
     el.querySelectorAll('[data-k]').forEach(function (i) { f[i.dataset.k] = i.value; });
     f.lines = f.lines.split('\n').map(function (s) { return s.trim(); }).filter(String).slice(0, 3);
     f.tvs = [].map.call(el.querySelectorAll('.tvs input:checked'), function (i) { return i.value; }).join(',');
+    var tb = el.querySelector('.tpl button.on'); f.template = tb ? tb.dataset.t : (c.templateId || '');
     return f;
   }
-  function redraw() { var f = current(); preview(box, Object.assign({}, c, f)); }
+  function redraw() { var f = current(); preview(box, Object.assign({}, c, f, { template: tplDef(f.template, c.template) })); }
+  el.querySelectorAll('.tpl button').forEach(function (b) {
+    b.onclick = function () { el.querySelectorAll('.tpl button').forEach(function (x) { x.classList.toggle('on', x === b); }); redraw(); };
+  });
   el.addEventListener('input', redraw);
   setTimeout(redraw, 0);
   el.querySelector('[data-a=ok]').onclick = function () {
@@ -295,8 +362,65 @@ function editor(c, open) {
 }
 
 /* ---------- 그리기 ---------- */
+function tplDef(id, fallback) {
+  for (var i = 0; i < TEMPLATES.length; i++) if (TEMPLATES[i].id === id) return TEMPLATES[i].def;
+  return fallback || 'navy';
+}
+var SAMPLE = { title: '2026 겨울방학 취업역량 집중 캠프', lines: ['3·4학년 재학생·졸업유예생 대상', '현직자 멘토링·모의면접', '선착순 40명'],
+               period: '12.10(목) ~ 12.22(화)', target: '3·4학년', place: '화순 교육연수원', badge: '프로그램', url: 'https://example.com' };
+
+function drawSources(list) {
+  $('srcList').innerHTML = (list || []).filter(function (x) { return x.status === '사용'; }).map(function (x) {
+    return '<div class="src"><span class="chip ' + (x.type === '로그인' ? '' : 'on') + '">' + (x.type === '로그인' ? '🔒 포털' : '공개') + '</span><div class="body"><b>' + esc(x.name) + '</b> ' +
+      '<span class="meta">' + esc(x.lastChecked ? String(x.lastChecked).slice(5, 16) + ' · ' : '') + esc(x.lastResult || '') + '</span><div class="u">' + esc(x.url) + '</div></div>' +
+      '<button class="danger" style="padding:4px 10px;font-size:13px" onclick="stopWatch(\'' + x.id + '\')">중지</button></div>';
+  }).join('') || '<p class="hint">아직 없어요.</p>';
+}
+function stopWatch(id) { if (!confirm('이 게시판 자동 확인을 멈출까요?')) return; call('apiStopWatch', CODE, id).then(function (s) { draw(s); toast('멈췄어요'); }).catch(err); }
+
+function drawTemplates() {
+  var def = USER.defaultTemplate || 'navy', g = $('tplGal'); g.innerHTML = '';
+  TEMPLATES.forEach(function (t) {
+    var d = document.createElement('div'); d.className = 't' + (t.id === def ? ' def' : '');
+    d.innerHTML = '<div class="preview"></div><b>' + esc(t.name) + (t.builtin ? '' : ' <span class="hint">(' + esc(t.dept) + ')</span>') + '</b>' +
+      (USER.role === 'dept' && t.id !== def ? '<button data-a="def">기본으로</button> ' : (t.id === def ? '<span class="hint">우리 부서 기본</span> ' : '')) +
+      (t.builtin ? '' : '<button class="danger" data-a="del">삭제</button>');
+    g.appendChild(d);
+    preview(d.querySelector('.preview'), Object.assign({}, SAMPLE, { template: t.def }));
+    var bd = d.querySelector('[data-a=def]'), bx = d.querySelector('[data-a=del]');
+    if (bd) bd.onclick = function () { call('apiSetDefaultTemplate', CODE, t.id).then(function () { USER.defaultTemplate = t.id; drawTemplates(); toast('기본 템플릿을 바꿨어요. 다음 초안부터 적용돼요.'); }).catch(err); };
+    if (bx) bx.onclick = function () { if (!confirm('「' + t.name + '」 템플릿을 지울까요? (이 템플릿을 쓰던 슬라이드는 기본 남색으로 보여요)')) return;
+      call('apiDeleteTemplate', CODE, t.id).then(function (l) { TEMPLATES = l; drawTemplates(); }).catch(err); };
+  });
+}
+
+/* 템플릿 만들기 */
+(function () {
+  var bs = $('tBase');
+  bs.innerHTML = '<option value="navy">남색</option><option value="green">초록</option><option value="light">밝은 흰색</option>';
+  function cur() { return { base: bs.value, color: $('tColor').value, accent: $('tAccent').value, layout: $('tLayout').value, bg: TFILE ? TFILE.url : '' }; }
+  function show() { preview($('tplPrev'), Object.assign({}, SAMPLE, { template: cur() })); }
+  bs.onchange = function () { $('tColor').value = bs.value === 'light' ? '#14213d' : '#ffffff'; show(); };
+  ['tColor', 'tAccent', 'tLayout'].forEach(function (k) { $(k).oninput = show; $(k).onchange = show; });
+  $('tFile').onchange = function () {
+    var f = this.files[0]; if (!f) { TFILE = null; return show(); }
+    if (f.size > 8 * 1024 * 1024) { this.value = ''; return toast('배경 그림은 8MB 이하로 골라 주세요'); }
+    readFile(f).then(function (x) { TFILE = x; TFILE.url = 'data:' + x.mime + ';base64,' + x.data; show(); });
+  };
+  $('tplBox').addEventListener('toggle', show);
+  $('tSave').onclick = function () {
+    var name = $('tName').value.trim(); if (!name) return toast('템플릿 이름을 넣어 주세요');
+    var t = cur(); delete t.bg; t.name = name; if (TFILE) t.file = { name: TFILE.name, mime: TFILE.mime, data: TFILE.data };
+    this.disabled = true; var btn = this;
+    call('apiSaveTemplate', CODE, t).then(function (l) { TEMPLATES = l; drawTemplates(); $('tName').value = ''; $('tFile').value = ''; TFILE = null; toast('저장했어요. 위 목록에서 [기본으로]를 누르면 새 초안에 쓰여요.'); })
+      .catch(err).then(function () { btn.disabled = false; });
+  };
+})();
+
 function draw(s) {
   STATE = s; TVS = s.tvs;
+  if (s.templates) { TEMPLATES = s.templates; if (s.user) USER.defaultTemplate = s.user.defaultTemplate; if ($('tplBox').open || !$('tplGal').children.length) drawTemplates(); }
+  drawSources(s.sources);
   $('nWait').style.display = s.wait.length ? '' : 'none'; $('nWait').textContent = s.wait.length;
   var wl = $('waitList'); wl.innerHTML = '';
   if (!s.wait.length) wl.innerHTML = '<div class="card empty">승인할 초안이 없어요 👍</div>';

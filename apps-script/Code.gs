@@ -17,13 +17,16 @@ var APP = {
   TABS: {
     content: ['ID', '상태', '출처', '부서', '원문주소', '원문키', '분류', '제목', '핵심1', '핵심2', '핵심3',
               '기간표시', '대상', '장소', '신청', '송출시작', '송출종료', 'TV', '이미지', '표시초',
-              '적합', '판단이유', '확인필요', '근거', '등록시각', '승인시각', '처리자', '수정횟수', '프롬프트버전', '토큰수'],
+              '적합', '판단이유', '확인필요', '근거', '등록시각', '승인시각', '처리자', '수정횟수', '프롬프트버전', '토큰수', '템플릿'],
     tv:      ['코드', '이름', '위치', '부서', '마지막신호', '상태', '알림보냄', '플레이어버전'],
-    dept:    ['부서', '담당메일', '접속코드', '자동승인', '기본TV'],
+    dept:    ['부서', '담당메일', '접속코드', '자동승인', '기본TV', '기본템플릿'],
+    source:  ['ID', '부서', '이름', '주소', '방식', 'TV', '상태', '본글목록', '마지막확인', '마지막결과', '연속실패', '등록시각'],
+    template:['ID', '이름', '부서', '기반', '배경', '글자색', '강조색', '배치', '등록시각'],
     log:     ['시각', '단계', '콘텐츠ID', '내용', '소요ms', '토큰수', '결과'],
     eval:    ['평가ID', '원문주소', '정답_적합', '정답_제목', '정답_종료일', '버전', 'AI_적합', 'AI_제목', 'AI_종료일', '적합일치', '종료일일치', '실행회차', '시각']
   },
-  TAB_NAMES: { content: '콘텐츠', tv: 'TV', dept: '부서', log: '로그', eval: '평가' },
+  TAB_NAMES: { content: '콘텐츠', tv: 'TV', dept: '부서', log: '로그', eval: '평가', source: '수집원', template: '템플릿' },
+  BUILTIN_TEMPLATES: [['navy', '기본 (남색)'], ['green', '전남대 초록'], ['light', '밝은 흰색'], ['poster', '포스터 크게']],
   STATUS: { WAIT: '승인대기', LIVE: '송출중', REJECT: '반려', END: '종료', SKIP: 'AI제외', STOP: '중지' },
   OFFLINE_MIN: 15
 };
@@ -94,6 +97,7 @@ function installTriggers_() {
   ScriptApp.newTrigger('dailyCleanup').timeBased().everyDays(1).atHour(0).nearMinute(10).create();
   ScriptApp.newTrigger('checkMail').timeBased().everyMinutes(10).create();
   ScriptApp.newTrigger('checkTvs').timeBased().everyMinutes(30).create();
+  ScriptApp.newTrigger('watchBoards').timeBased().everyDays(1).atHour(8).nearMinute(30).create();
 }
 
 function randomCode_(n) {
@@ -163,6 +167,11 @@ function doGet(e) {
   var a = (e && e.parameter && e.parameter.action) || '';
   if (a === 'playlist') return json_(playlist_(e.parameter.tv, e.parameter.v));
   if (a === 'approve') return approvePage_(e.parameter.id);
+  if (a === 'sources') {                                   // 사무실 PC 수집기: 로그인 게시판 목록
+    if (e.parameter.token !== prop_('COLLECT_TOKEN')) return json_({ error: '토큰 불일치' });
+    return json_({ sources: readAll_('source').filter(function (s) { return s['방식'] === '로그인' && s['상태'] === '사용'; })
+      .map(function (s) { return { id: s.ID, dept: s['부서'], name: s['이름'], url: s['주소'], tvs: s['TV'], seen: parseSeen_(s['본글목록']) }; }) });
+  }
   var t = HtmlService.createTemplateFromFile('Console');
   t.playerBase = prop_('PLAYER_BASE', 'https://stealcorgi.github.io/CNUIPTV_CAREER/');
   return t.evaluate().setTitle(APP.NAME)
@@ -209,12 +218,12 @@ function playlist_(code, ver) {
     }
   }
 
-  var d = today_(), items = [];
+  var d = today_(), items = [], tmap = templateMap_();
   readAll_('content').forEach(function (c) {
     if (c['상태'] !== APP.STATUS.LIVE) return;
     if (!tvMatch_(c['TV'], code)) return;
     if (c['송출종료'] && c['송출종료'] < d) return;
-    items.push(toSlide_(c));
+    items.push(toSlide_(c, tmap));
   });
   return { tv: { code: code, name: tv['이름'] }, items: items, updated: now_() };
 }
@@ -225,8 +234,20 @@ function tvMatch_(list, code) {
   return s.split(/[,\s]+/).some(function (x) { return x.toUpperCase() === code; });
 }
 
-function toSlide_(c) {
+/* 부서가 만든 템플릿: ID → 슬라이드가 쓰는 객체 */
+function templateMap_() {
+  var m = {};
+  readAll_('template').forEach(function (t) {
+    m[t.ID] = { id: t.ID, name: t['이름'], dept: t['부서'], base: t['기반'] || 'navy', bg: t['배경'],
+                color: t['글자색'], accent: t['강조색'], layout: t['배치'] || 'split' };
+  });
+  return m;
+}
+
+function toSlide_(c, tmap) {
+  var tp = String(c['템플릿'] || '').trim();
   return {
+    template: tmap && tmap[tp] ? tmap[tp] : (tp || 'navy'),
     id: c.ID, badge: c['분류'], dept: c['부서'], title: c['제목'],
     lines: [c['핵심1'], c['핵심2'], c['핵심3']].filter(String),
     period: c['기간표시'], target: c['대상'], place: c['장소'], apply: c['신청'],
@@ -282,12 +303,12 @@ function auth_(code) {
   var hit = null;
   readAll_('dept').forEach(function (d) { if (String(d['접속코드']).toUpperCase() === code) hit = d; });
   if (!hit) throw new Error('접속코드가 맞지 않습니다');
-  return { role: 'dept', dept: hit['부서'], name: hit['부서'], defaultTv: hit['기본TV'] };
+  return { role: 'dept', dept: hit['부서'], name: hit['부서'], defaultTv: hit['기본TV'], defaultTemplate: hit['기본템플릿'] || '' };
 }
 
 function apiLogin(code) {
   var u = auth_(code);
-  return { user: u, tvs: tvsFor_(u), playerBase: prop_('PLAYER_BASE', 'https://stealcorgi.github.io/CNUIPTV_CAREER/') };
+  return { user: u, tvs: tvsFor_(u), templates: templatesFor_(u), playerBase: prop_('PLAYER_BASE', 'https://stealcorgi.github.io/CNUIPTV_CAREER/') };
 }
 
 function tvsFor_(u) {
@@ -300,11 +321,56 @@ function tvsFor_(u) {
 
 function visible_(u, c) { return u.role === 'admin' || c['부서'] === u.dept; }
 
+/* 고를 수 있는 템플릿: 기본 4종 + 우리 부서(관리자는 전체)가 만든 것 */
+function templatesFor_(u) {
+  var list = APP.BUILTIN_TEMPLATES.map(function (b) { return { id: b[0], name: b[1], builtin: true, def: b[0] }; });
+  var m = templateMap_();
+  Object.keys(m).forEach(function (k) {
+    if (u.role === 'admin' || m[k].dept === u.dept || m[k].dept === '전체') list.push({ id: k, name: m[k].name, dept: m[k].dept, def: m[k] });
+  });
+  return list;
+}
+
+/* 템플릿 만들기: 배경 이미지(16:9 권장) + 글자색·강조색·배치 */
+function apiSaveTemplate(code, t) {
+  var u = auth_(code);
+  if (!t || !String(t.name || '').trim()) throw new Error('템플릿 이름을 입력해 주세요');
+  var bg = '';
+  if (t.file && t.file.data) {
+    var blob = Utilities.newBlob(Utilities.base64Decode(t.file.data), t.file.mime, t.file.name);
+    if (!/^image\//.test(blob.getContentType())) throw new Error('배경은 그림 파일(JPG·PNG)만 됩니다');
+    bg = savePoster_(blob, '템플릿_' + t.name);
+  }
+  var id = 'T' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss');
+  append_('template', { 'ID': id, '이름': String(t.name).trim().slice(0, 20), '부서': u.role === 'admin' ? (t.dept || '전체') : u.dept,
+                        '기반': t.base || 'navy', '배경': bg, '글자색': t.color || '', '강조색': t.accent || '',
+                        '배치': t.layout || 'split', '등록시각': now_() });
+  log_('템플릿', '', u.name + ' 템플릿 추가: ' + t.name, '', '', '완료');
+  return templatesFor_(u);
+}
+
+function apiDeleteTemplate(code, id) {
+  var u = auth_(code), hit = null;
+  readAll_('template').forEach(function (t) { if (t.ID === id) hit = t; });
+  if (!hit || (u.role !== 'admin' && hit['부서'] !== u.dept)) throw new Error('지울 수 없는 템플릿입니다');
+  sheet_('template').deleteRow(hit._row);
+  return templatesFor_(u);
+}
+
+/* 부서 기본 템플릿 바꾸기 */
+function apiSetDefaultTemplate(code, id) {
+  var u = auth_(code);
+  if (u.role !== 'dept') throw new Error('부서 접속코드로 들어와야 바꿀 수 있습니다');
+  readAll_('dept').forEach(function (d) { if (d['부서'] === u.dept) update_('dept', d._row, { '기본템플릿': id }); });
+  return true;
+}
+
 function apiState(code) {
-  var u = auth_(code), out = { wait: [], live: [], skipped: [], tvs: tvsFor_(u), user: u };
+  var u = auth_(code), out = { wait: [], live: [], skipped: [], tvs: tvsFor_(u), user: u, templates: templatesFor_(u), sources: sourcesFor_(u) };
+  var tmap = templateMap_();
   readAll_('content').forEach(function (c) {
     if (!visible_(u, c)) return;
-    var item = toCard_(c);
+    var item = toCard_(c, tmap);
     if (c['상태'] === APP.STATUS.WAIT) out.wait.push(item);
     else if (c['상태'] === APP.STATUS.LIVE) out.live.push(item);
     else if (c['상태'] === APP.STATUS.SKIP && c['등록시각'] >= addDays_(today_(), -7)) out.skipped.push(item);
@@ -313,10 +379,10 @@ function apiState(code) {
   return out;
 }
 
-function toCard_(c) {
-  var s = toSlide_(c);
+function toCard_(c, tmap) {
+  var s = toSlide_(c, tmap);
   s.status = c['상태']; s.source = c['출처']; s.tvs = c['TV']; s.reason = c['판단이유'];
-  s.check = c['확인필요']; s.evidence = c['근거']; s.created = c['등록시각'];
+  s.check = c['확인필요']; s.evidence = c['근거']; s.created = c['등록시각']; s.templateId = String(c['템플릿'] || '');
   return s;
 }
 
@@ -371,7 +437,7 @@ function apiRestore(code, id) {
 
 function fieldsToRow_(f) {
   var map = { title: '제목', period: '기간표시', target: '대상', place: '장소', apply: '신청',
-              start: '송출시작', end: '송출종료', tvs: 'TV', seconds: '표시초', badge: '분류' };
+              start: '송출시작', end: '송출종료', tvs: 'TV', seconds: '표시초', badge: '분류', template: '템플릿' };
   var o = {};
   Object.keys(map).forEach(function (k) { if (f[k] != null) o[map[k]] = f[k]; });
   if (f.lines) { o['핵심1'] = f.lines[0] || ''; o['핵심2'] = f.lines[1] || ''; o['핵심3'] = f.lines[2] || ''; }

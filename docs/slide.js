@@ -1,37 +1,63 @@
 /* TV 홍보 도우미 — 슬라이드 그리기 (TV 플레이어와 관리 콘솔 미리보기가 같이 씀)
  *   Slide.render(item, box)  box 안에 1920×1080 슬라이드를 그리고 box 크기에 맞게 줄인다.
- *   item = { title, lines[], dept, period, target, place, apply, url, image, badge }
+ *   item = { title, lines[], dept, period, target, place, apply, url, image, badge, template }
  *     image: 구글 드라이브 파일 ID 또는 이미지 주소. 없으면 글자 카드로 그린다.
+ *     template: 기본 템플릿 이름(Slide.BUILTIN 의 키) 또는 부서가 만든 템플릿 객체
+ *               { name, bg(배경 이미지: 드라이브 ID/주소), color(글자색), accent(강조색), layout('split'|'poster') }
  * qr.js 를 먼저 불러야 QR이 나온다(없으면 QR 자리를 비움). */
 (function (root) {
   'use strict';
 
+  /* 기본 템플릿: 색과 배치만 다르고 내용 칸은 같다 */
+  var BUILTIN = {
+    navy:   { name: '기본 (남색)',     color: '#ffffff', accent: '#ffd54a', ink: '#14213d', bg: '#0b1f3a',
+              card: 'linear-gradient(135deg,#0b1f3a 0%,#123c69 60%,#1d6f5f 100%)', bright: '.45', layout: 'split' },
+    green:  { name: '전남대 초록',     color: '#ffffff', accent: '#f4c542', ink: '#123524', bg: '#0f3d2e',
+              card: 'linear-gradient(135deg,#0c3326 0%,#14553d 55%,#2e7d4f 100%)', bright: '.42', layout: 'split' },
+    light:  { name: '밝은 흰색',       color: '#14213d', accent: '#1d4ed8', ink: '#ffffff', bg: '#f4f6fa',
+              card: 'linear-gradient(135deg,#ffffff 0%,#eef3fb 60%,#e3ecfa 100%)', bright: '1.25', layout: 'split', soft: true },
+    poster: { name: '포스터 크게',     color: '#ffffff', accent: '#ffd54a', ink: '#14213d', bg: '#0b1f3a',
+              card: 'linear-gradient(135deg,#0b1f3a 0%,#123c69 60%,#1d6f5f 100%)', bright: '.40', layout: 'poster' }
+  };
+
   var CSS = [
     '.sl-wrap{position:relative;overflow:hidden;background:#0b1f3a}',
     '.sl{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden;',
-    ' font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;color:#fff;background:#0b1f3a;word-break:keep-all}',
-    '.sl-bg{position:absolute;inset:-40px;background-size:cover;background-position:center;filter:blur(36px) brightness(.45)}',
+    ' font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;color:var(--c);background:var(--bg);word-break:keep-all}',
+    '.sl-bg{position:absolute;inset:-40px;background-size:cover;background-position:center;filter:blur(36px) brightness(var(--bri))}',
+    '.sl.soft .sl-bg{opacity:.35}',
+    '.sl-custom{position:absolute;inset:0;background-size:cover;background-position:center}',
     '.sl-poster{position:absolute;left:60px;top:60px;bottom:60px;width:900px;display:flex;align-items:center;justify-content:center}',
-    '.sl-poster img{max-width:100%;max-height:100%;border-radius:14px;box-shadow:0 18px 60px rgba(0,0,0,.55);background:#fff}',
+    '.sl-poster img{max-width:100%;max-height:100%;border-radius:14px;box-shadow:0 18px 60px rgba(0,0,0,.45);background:#fff}',
     '.sl-panel{position:absolute;top:60px;bottom:60px;right:60px;left:1020px;display:flex;flex-direction:column;padding-bottom:250px;overflow:hidden}',
     '.sl.text .sl-panel{left:120px;right:120px}',
-    '.sl.text{background:linear-gradient(135deg,#0b1f3a 0%,#123c69 60%,#1d6f5f 100%)}',
+    '.sl.text{background:var(--card)}',
     '.sl-badges{display:flex;gap:14px;margin-bottom:26px;flex-wrap:wrap}',
-    '.sl-badge{font-size:30px;font-weight:700;padding:8px 22px;border-radius:40px;background:#ffd54a;color:#14213d}',
-    '.sl-badge.dept{background:rgba(255,255,255,.16);color:#fff}',
+    '.sl-badge{font-size:30px;font-weight:700;padding:8px 22px;border-radius:40px;background:var(--a);color:var(--ai)}',
+    '.sl-badge.dept{background:rgba(127,127,127,.22);color:var(--c)}',
     '.sl-title{font-size:68px;font-weight:800;line-height:1.2;margin:0 0 24px;letter-spacing:-1px}',
     '.sl.text .sl-title{font-size:96px}',
     '.sl-lines{margin:0 0 26px;padding:0;list-style:none}',
     '.sl-lines li{font-size:38px;line-height:1.4;margin:0 0 10px;padding-left:40px;position:relative}',
-    '.sl-lines li:before{content:"";position:absolute;left:4px;top:22px;width:16px;height:16px;border-radius:50%;background:#ffd54a}',
+    '.sl-lines li:before{content:"";position:absolute;left:4px;top:22px;width:16px;height:16px;border-radius:50%;background:var(--a)}',
     '.sl-meta{display:grid;grid-template-columns:120px 1fr;gap:10px 16px;font-size:34px;line-height:1.3;margin-top:auto}',
-    '.sl-meta dt{color:#ffd54a;font-weight:700}',
+    '.sl-meta dt{color:var(--a);font-weight:700}',
     '.sl-meta dd{margin:0}',
     '.sl-foot{position:absolute;left:0;right:0;bottom:0;height:220px;display:flex;align-items:flex-end;justify-content:space-between}',
     '.sl-brand{font-size:28px;opacity:.75}',
     '.sl-qr{display:flex;align-items:center;gap:20px;font-size:30px;font-weight:700}',
-    '.sl-qr .q{width:200px;height:200px;background:#fff;border-radius:12px;padding:8px}',
-    '.sl-qr .q svg{width:100%;height:100%;display:block}'
+    '.sl-qr .q{width:200px;height:200px;background:#fff;border-radius:12px;padding:8px;box-shadow:0 4px 18px rgba(0,0,0,.18)}',
+    '.sl-qr .q svg{width:100%;height:100%;display:block}',
+    /* 포스터 크게: 포스터가 화면 대부분, 오른쪽은 핵심만 */
+    '.sl.lay-poster .sl-poster{left:40px;top:40px;bottom:40px;width:1200px}',
+    '.sl.lay-poster .sl-panel{left:1290px;right:50px;top:50px;bottom:50px;padding-bottom:220px}',
+    '.sl.lay-poster .sl-title{font-size:52px}',
+    '.sl.lay-poster .sl-lines li{font-size:31px}',
+    '.sl.lay-poster .sl-lines li:before{top:17px;width:13px;height:13px}',
+    '.sl.lay-poster .sl-meta{grid-template-columns:1fr;gap:2px;font-size:30px}',
+    '.sl.lay-poster .sl-meta dd{margin:0 0 10px}',
+    '.sl.lay-poster .sl-brand{display:none}',
+    '.sl.lay-poster .sl-qr .q{width:170px;height:170px}'
   ].join('\n');
 
   function injectCss() {
@@ -55,11 +81,33 @@
     return m ? 'https://drive.google.com/thumbnail?id=' + m[1] + '&sz=w1920' : v;
   }
 
-  function html(it) {
+  /* 템플릿 이름/객체 → 실제 색·배치 값 */
+  function theme(t) {
+    if (t && typeof t === 'object') {
+      var base = BUILTIN[t.base] || BUILTIN.navy, o = {};
+      Object.keys(base).forEach(function (k) { o[k] = base[k]; });
+      if (t.color) o.color = t.color;
+      if (t.accent) { o.accent = t.accent; o.ink = isLight(t.accent) ? '#14213d' : '#ffffff'; }
+      if (t.layout) o.layout = t.layout;
+      o.custom = imageUrl(t.bg);
+      o.soft = isLight(o.color) ? false : true;
+      if (o.custom) o.card = 'transparent';
+      return o;
+    }
+    return BUILTIN[t] || BUILTIN.navy;
+  }
+
+  function isLight(hex) {
+    var m = String(hex || '').match(/^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+    if (!m) return false;
+    return (parseInt(m[1], 16) * 299 + parseInt(m[2], 16) * 587 + parseInt(m[3], 16) * 114) / 1000 > 160;
+  }
+
+  function html(it, th) {
     var img = imageUrl(it.image), meta = '';
-    [['기간', it.period], ['대상', it.target], ['장소', it.place], ['신청', it.apply]].forEach(function (p) {
-      if (p[1]) meta += '<dt>' + p[0] + '</dt><dd>' + esc(p[1]) + '</dd>';
-    });
+    var rows = th.layout === 'poster' ? [['기간', it.period], ['장소', it.place]]
+                                      : [['기간', it.period], ['대상', it.target], ['장소', it.place], ['신청', it.apply]];
+    rows.forEach(function (p) { if (p[1]) meta += '<dt>' + p[0] + '</dt><dd>' + esc(p[1]) + '</dd>'; });
     var badges = '';
     if (it.badge) badges += '<span class="sl-badge">' + esc(it.badge) + '</span>';
     if (it.dept) badges += '<span class="sl-badge dept">' + esc(it.dept) + '</span>';
@@ -69,8 +117,9 @@
       try { qr = '<div class="sl-qr"><span>자세히 보기</span><div class="q">' + root.QR.svg(it.url, { ecl: 'M', margin: 1 }) + '</div></div>'; }
       catch (e) { qr = ''; }
     }
-    return (img ? '<div class="sl-bg" style="background-image:url(\'' + esc(img) + '\')"></div>' +
-                  '<div class="sl-poster"><img src="' + esc(img) + '" alt=""></div>' : '') +
+    return (th.custom ? '<div class="sl-custom" style="background-image:url(\'' + esc(th.custom) + '\')"></div>' : '') +
+      (img && !th.custom ? '<div class="sl-bg" style="background-image:url(\'' + esc(img) + '\')"></div>' : '') +
+      (img ? '<div class="sl-poster"><img src="' + esc(img) + '" alt=""></div>' : '') +
       '<div class="sl-panel">' +
         (badges ? '<div class="sl-badges">' + badges + '</div>' : '') +
         '<h1 class="sl-title">' + esc(it.title || '제목 확인 필요') + '</h1>' +
@@ -86,14 +135,18 @@
     sl.style.transform = 'translate(' + (w - 1920 * k) / 2 + 'px,' + (h - 1080 * k) / 2 + 'px) scale(' + k + ')';
   }
 
-  /* 그린 뒤 이미지가 다 뜨면 resolve(true), 이미지가 깨지면 resolve(false) */
+  /* 그린 뒤 이미지가 다 뜨면 resolve(true), 포스터가 깨지면 resolve(false) */
   function render(item, box) {
     injectCss();
+    var th = theme(item.template);
     box.classList.add('sl-wrap');
     box.innerHTML = '';
     var sl = document.createElement('div');
-    sl.className = 'sl' + (imageUrl(item.image) ? '' : ' text');
-    sl.innerHTML = html(item);
+    var hasImg = !!imageUrl(item.image);
+    sl.className = 'sl' + (hasImg ? '' : ' text') + (th.layout === 'poster' && hasImg ? ' lay-poster' : '') + (th.soft ? ' soft' : '');
+    sl.style.cssText = '--c:' + th.color + ';--a:' + th.accent + ';--ai:' + th.ink + ';--bg:' + th.bg +
+                       ';--card:' + th.card + ';--bri:' + th.bright;
+    sl.innerHTML = html(item, th);
     box.appendChild(sl);
     fit(box, sl);
     if (!box.__slResize) {
@@ -111,5 +164,5 @@
     });
   }
 
-  root.Slide = { render: render, imageUrl: imageUrl };
+  root.Slide = { render: render, imageUrl: imageUrl, BUILTIN: BUILTIN };
 })(this);
