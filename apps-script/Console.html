@@ -146,6 +146,12 @@
   .seg { display:flex; gap:6px; flex-wrap:wrap; }
   .seg button { padding:8px 16px; border-radius:20px; }
   .seg button.on { background:var(--blue); border-color:var(--blue); color:#fff; font-weight:700; }
+  .txs { margin-top:10px; background:#f6f8fc; border-radius:12px; padding:10px 12px; display:flex; flex-direction:column; gap:8px; }
+  .tx { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:15px; }
+  .tx b { min-width:40px; }
+  .tx select { padding:6px 8px; border:1px solid var(--line); border-radius:8px; font:inherit; }
+  .tx input[type=color] { width:44px; height:32px; padding:0; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  .tx button { padding:5px 10px; font-size:13px; }
   .tune-tag { display:flex; align-items:center; gap:8px; }
   .tune-tag b { display:inline-block; width:12px; height:12px; border-radius:3px; }
   .tune-tag input { flex:1; min-width:0; padding:7px 10px; border:1px solid var(--line); border-radius:8px; font:inherit; }
@@ -263,7 +269,7 @@
         <div><b>한 화면에 보여줄 홍보 수</b>
           <div class="seg" id="uPer"><button data-v="1">1개</button><button data-v="2">2개</button><button data-v="4">4개</button></div>
           <span class="hint" id="uPerHint" style="margin:0"></span></div>
-        <div><b>태그</b> <span class="hint" style="margin:0">— 화면에 늘 붙일 글자 (최대 4개)</span>
+        <div><b>태그</b> <span class="hint" style="margin:0">— 화면에 늘 붙일 글자 (최대 3개)</span>
           <div id="uTags"></div>
           <button id="uTagAdd" style="align-self:flex-start">+ 태그추가(선택)</button></div>
       </div>
@@ -563,6 +569,17 @@ function command(text) {
   }).catch(err).then(function () { $('goBtn').disabled = false; });
 }
 
+/* 제목·내용 글자 크기(배율)와 색 고르기 한 줄. 색은 고르기 전엔 템플릿 색 그대로 */
+function txRow(name, p, st) {
+  st = st || {};
+  var size = +st[p + 's'] || 1, col = st[p + 'c'] || '';
+  var opts = [[0.8, '작게'], [1, '보통'], [1.2, '크게'], [1.4, '아주 크게']];
+  return '<div class="tx"><b>' + name + '</b><span>크기</span><select data-x="' + p + 's">' + opts.map(function (o) {
+      return '<option value="' + o[0] + '"' + (Math.abs(o[0] - size) < .01 ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
+    '<span>색</span><input type="color" data-x="' + p + 'c" data-def="#333333" value="' + (col || '#333333') + '"' + (col ? ' data-on="1"' : '') + '>' +
+    '<button type="button" data-xr="' + p + 'c">템플릿 색</button></div>';
+}
+
 /* ---------- 초안 편집 카드 (승인대기와 올리기 결과에서 같이 씀) ---------- */
 function editor(c, open) {
   var el = document.createElement('div');
@@ -576,7 +593,7 @@ function editor(c, open) {
       esc(c.source) + ' · ' + esc(c.created || '') + (c.dept ? ' · ' + esc(c.dept) : '') + '</div>' +
     (c.check ? '<div class="warn">확인 필요: ' + esc(c.check) + '</div>' : '') +
     '<div class="grid" style="margin-top:8px"><div><div class="preview"></div>' +
-      '<div class="why"><b>AI 판단</b> ' + esc(c.reason) + (c.evidence ? '\n<b>근거</b>\n' + esc(c.evidence) : '') + '</div></div>' +
+      '<div class="txs">' + txRow('제목', 't', c.style) + txRow('내용', 'b', c.style) + '</div></div>' +
     '<div class="f">' +
       '<label>제목</label><input type="text" data-k="title" value="' + esc(c.title) + '">' +
       '<label>핵심 내용 (줄마다 하나, 최대 3줄)</label><textarea data-k="lines">' + esc((c.lines || []).join('\n')) + '</textarea>' +
@@ -588,14 +605,12 @@ function editor(c, open) {
       '<label>QR코드 연결 주소 <span class="hint" style="margin:0">— 업체 채용 공고처럼 학교 게시판이 아닌 곳(기업 홈페이지 등)으로 보내려면 바꾸세요</span></label>' +
       '<div class="row"><input type="url" data-k="qr" value="' + esc(c.qr || c.url || '') + '" placeholder="https://" style="flex:1">' +
       (c.url ? '<button type="button" data-a="qrreset" style="white-space:nowrap">원문 주소로</button>' : '') + '</div>' +
-      '<label>꾸밈</label><div class="tvs"><label><input type="checkbox" data-s="big"' + (c.style && c.style.big ? ' checked' : '') + '>제목 눈에 띄게</label>' +
-        '<label><input type="checkbox" data-s="dday"' + (c.style && c.style.dday ? ' checked' : '') + '>마감 D-day 표시 (송출 끝 날짜 기준)</label></div>' +
       '<label>어느 TV에?</label><div class="tvs">' + tvBoxes + '</div>' +
-      '<label>한 번에 보여줄 시간 (초' + (c.kind === '영상' ? ', 0 = 영상 끝까지' : c.kind === '슬라이드' ? ', 한 장당' : '') + ')</label><input type="number" data-k="seconds" min="0" max="600" value="' + esc(c.seconds) + '" style="max-width:120px">' +
-      '<label>템플릿 (화면 디자인)</label><div class="tpl">' + TEMPLATES.map(function (t) {
+      '<label>송출시간 (초' + (c.kind === '영상' ? ', 0 = 영상 끝까지' : c.kind === '슬라이드' ? ', 한 장당' : '') + ')</label><input type="number" data-k="seconds" min="0" max="600" value="' + esc(c.seconds) + '" style="max-width:120px">' +
+      '<label>템플릿 (화면 디자인)</label><select class="sel" data-tsel>' + TEMPLATES.map(function (t) {
         var on = (c.templateId || USER.defaultTemplate || 'cnu_notice') === t.id;
-        return '<button type="button" data-t="' + esc(t.id) + '"' + (on ? ' class="on"' : '') + '>' + esc(t.name) + '</button>';
-      }).join('') + '</div>' +
+        return '<option value="' + esc(t.id) + '"' + (on ? ' selected' : '') + '>' + esc(t.name) + '</option>';
+      }).join('') + '</select>' +
       '<div class="row" style="margin-top:14px"><button class="primary" data-a="ok">승인하고 송출</button><button class="danger" data-a="no">반려</button></div>' +
     '</div></div>';
   var box = el.querySelector('.preview');
@@ -605,15 +620,22 @@ function editor(c, open) {
     f.seconds = +f.seconds || 0;
     f.lines = f.lines.split('\n').map(function (s) { return s.trim(); }).filter(String).slice(0, 3);
     f.tvs = [].map.call(el.querySelectorAll('.tvs input[value]:checked'), function (i) { return i.value; }).join(',');
-    f.style = {}; el.querySelectorAll('[data-s]').forEach(function (i) { if (i.checked) f.style[i.dataset.s] = true; });
-    var tb = el.querySelector('.tpl button.on'); f.template = tb ? tb.dataset.t : (c.templateId || '');
+    f.style = {}; if (c.style && c.style.big) f.style.big = true; if (c.style && c.style.dday) f.style.dday = true;   // 추가 요청으로 AI가 정한 꾸밈은 유지
+    el.querySelectorAll('[data-x]').forEach(function (i) {
+      var k = i.dataset.x;
+      if (i.type === 'color') { if (i.dataset.on) f.style[k] = i.value; } else if (+i.value !== 1) f.style[k] = +i.value;
+    });
+    f.template = el.querySelector('[data-tsel]').value || c.templateId || '';
     f.qr = f.qr.trim(); if (f.qr === (c.url || '')) f.qr = '';
     return f;
   }
   function redraw() { var f = current(); preview(box, Object.assign({}, c, f, { template: tplDef(f.template, c.template) })); }
-  el.querySelectorAll('.tpl button').forEach(function (b) {
-    b.onclick = function () { el.querySelectorAll('.tpl button').forEach(function (x) { x.classList.toggle('on', x === b); }); redraw(); };
+  el.querySelector('[data-tsel]').onchange = redraw;
+  el.querySelectorAll('input[type=color][data-x]').forEach(function (i) { i.addEventListener('input', function () { i.dataset.on = '1'; }); });
+  el.querySelectorAll('[data-xr]').forEach(function (b) {
+    b.onclick = function () { var i = el.querySelector('input[data-x=' + b.dataset.xr + ']'); delete i.dataset.on; i.value = i.dataset.def; redraw(); };
   });
+  el.querySelectorAll('select[data-x]').forEach(function (i) { i.onchange = redraw; });
   el.addEventListener('input', redraw);
   var qrr = el.querySelector('[data-a=qrreset]');
   if (qrr) qrr.onclick = function () { el.querySelector('[data-k=qr]').value = c.url; redraw(); };
@@ -637,7 +659,8 @@ function tplDef(id, fallback) {
   return fallback || USER.defaultTemplate || 'cnu_notice';
 }
 var SAMPLE = { title: '2026 겨울방학 취업역량 집중 캠프', lines: ['3·4학년 재학생·졸업유예생 대상', '현직자 멘토링·모의면접', '선착순 40명'],
-               period: '12.10(목) ~ 12.22(화)', target: '3·4학년', place: '화순 교육연수원', badge: '프로그램', url: 'https://example.com' };
+               period: '12.10(목) ~ 12.22(화)', target: '3·4학년', place: '화순 교육연수원', badge: '프로그램', url: 'https://example.com',
+               end: (function () { var d = new Date(Date.now() + 5 * 864e5); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); })() };
 
 function drawSources(list) {
   $('srcList').innerHTML = (list || []).filter(function (x) { return x.status === '사용' || x.status === '1회'; }).map(function (x) {
@@ -753,7 +776,7 @@ function aShow() { $('aBox').style.display = ''; preview($('aPrev'), Object.assi
 var TUNE = { id: '', box: {}, hide: {}, tags: [], per: 1, orig: null };
 var TKEYS = [['titleArea', '제목', '#a8834f', 'title'], ['area', '내용', '#0f8c7e', 'body'], ['tagArea', '태그', '#7c3aed', 'tag'],
              ['posterArea', '포스터', '#ef6464', 'poster'], ['qrArea', 'QR코드', '#2563eb', 'qr']];
-var TAGC = '#db2777';
+var TAGC = '#db2777', DDC = '#e53935';
 function tuneDef(t) {
   if (!t) return {};
   if (t.builtin) { var b = window.Slide && Slide.BUILTIN[t.id]; return b ? Object.assign({}, b) : {}; }
@@ -780,6 +803,7 @@ function tuneTpl() {
   t.hide = Object.assign({}, TUNE.hide);
   t.tags = TUNE.tags.map(function (g) { return Object.assign({}, g); });
   t.perSlide = TUNE.per; delete t.qrUrl;
+  t.dday = !!TUNE.dday; t.ddayArea = Object.assign({}, b.ddayArea);
   if (!t.titleColor) t.titleColor = t.color || '';
   t.layout = 'custom';
   return t;
@@ -803,10 +827,10 @@ function tuneOpen() {
   sel.value = TUNE.id;
   sel.onchange = function () { TUNE.id = sel.value; tuneLoad(); };
   $('uImg').onchange = function () { tuneRender(); };
-  $('uReset').onclick = function () { var o = JSON.parse(JSON.stringify(TUNE.orig)); TUNE.box = o.box; TUNE.hide = o.hide; TUNE.tags = o.tags; TUNE.per = o.per; tuneAll(); };
+  $('uReset').onclick = function () { var o = JSON.parse(JSON.stringify(TUNE.orig)); TUNE.box = o.box; TUNE.hide = o.hide; TUNE.tags = o.tags; TUNE.per = o.per; TUNE.dday = o.dday; tuneAll(); };
   $('uPer').querySelectorAll('button').forEach(function (b) { b.onclick = function () { TUNE.per = +b.dataset.v; tuneOpts(); tuneRender(); }; });
   $('uTagAdd').onclick = function () {
-    if (TUNE.tags.length >= 4) return toast('태그는 4개까지 넣을 수 있어요');
+    if (TUNE.tags.length >= 3) return toast('태그는 3개까지 넣을 수 있어요');
     var n = TUNE.tags.length;
     TUNE.tags.push({ text: '', x: 4 + n * 15, y: 4, w: 13, h: 6 });
     tuneTagList(); tuneBoxes();
@@ -822,7 +846,8 @@ function tuneLoad() {
   var d0 = tuneDef(t);
   TUNE.per = d0.perSlide === 'auto' ? 4 : (+d0.perSlide === 2 || +d0.perSlide === 4 ? +d0.perSlide : 1);
   TUNE.hide = Object.assign({}, d0.hide || {});
-  TUNE.tags = (d0.tags || []).map(function (g) { return Object.assign({}, g); });
+  TUNE.tags = (d0.tags || []).slice(0, 3).map(function (g) { return Object.assign({}, g); });
+  TUNE.dday = !!d0.dday;
   var def0 = Object.assign({}, d0, { hide: {}, tags: [] });   // 끈 요소도 자리를 재려고 다 켜고 그린다
   var it = Object.assign({}, SAMPLE, { template: def0, image: BASE + 'img/sample_poster.png' });
   $('uOv').style.display = '';
@@ -835,8 +860,9 @@ function tuneLoad() {
                  posterArea: { x: 5, y: 20, w: 38, h: 70 }, qrArea: { x: 84, y: 66, w: 10, h: 17.8 } };
     TKEYS.forEach(function (k) { b[k[0]] = d0[k[0]] && d0[k[0]].w > 0 && k[0] !== 'area' ? Object.assign({}, d0[k[0]]) : (m[k[0]] || dflt[k[0]]); });
     if (d0.area && d0.area.w > 0 && d0.titleArea && d0.tagArea) b.area = Object.assign({}, d0.area);   // 이미 나눠서 저장한 템플릿은 저장값 그대로
+    b.ddayArea = d0.ddayArea && d0.ddayArea.w > 0 ? Object.assign({}, d0.ddayArea) : { x: 80, y: 4, w: 14, h: 7 };
     TUNE.box = b;
-    TUNE.orig = JSON.parse(JSON.stringify({ box: TUNE.box, hide: TUNE.hide, tags: TUNE.tags, per: TUNE.per }));
+    TUNE.orig = JSON.parse(JSON.stringify({ box: TUNE.box, hide: TUNE.hide, tags: TUNE.tags, per: TUNE.per, dday: TUNE.dday }));
     tuneAll();
   }, 150);
 }
@@ -845,11 +871,12 @@ function tuneOpts() {
   $('uPer').querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', String(TUNE.per) === b.dataset.v); });
   $('uKey').innerHTML = TKEYS.map(function (k) {
     return '<label><input type="checkbox" data-h="' + k[3] + '"' + (TUNE.hide[k[3]] ? '' : ' checked') + '><b style="background:' + k[2] + '"></b>' + k[1] + '</label>';
-  }).join('');
-  $('uKey').querySelectorAll('input').forEach(function (c) { c.onchange = function () { if (c.checked) delete TUNE.hide[c.dataset.h]; else TUNE.hide[c.dataset.h] = 1; tuneRender(); tuneBoxes(); }; });
+  }).join('') + '<label><input type="checkbox" data-d="1"' + (TUNE.dday ? ' checked' : '') + '><b style="background:' + DDC + '"></b>마감 D-day 표시</label>';
+  $('uKey').querySelectorAll('input[data-h]').forEach(function (c) { c.onchange = function () { if (c.checked) delete TUNE.hide[c.dataset.h]; else TUNE.hide[c.dataset.h] = 1; tuneRender(); tuneBoxes(); }; });
+  $('uKey').querySelector('input[data-d]').onchange = function () { TUNE.dday = this.checked; tuneRender(); tuneBoxes(); };
 }
 function tuneTagList() {
-  $('uTagAdd').style.display = TUNE.tags.length >= 4 ? 'none' : '';
+  $('uTagAdd').style.display = TUNE.tags.length >= 3 ? 'none' : '';
   $('uTags').innerHTML = TUNE.tags.map(function (g, i) {
     return '<div class="tune-tag"><b style="background:' + TAGC + '"></b><span>태그' + (i + 1) + '</span><input type="text" maxlength="20" placeholder="예: 모집중, #진로취업" value="' + esc(g.text) + '" data-i="' + i + '">' +
       '<button class="danger" data-i="' + i + '">삭제</button></div>';
@@ -863,6 +890,7 @@ function tuneBoxes() {
   var ov = $('uOv'); ov.innerHTML = '';
   var list = TKEYS.filter(function (k) { return !TUNE.hide[k[3]]; }).map(function (k) { return { v: TUNE.box[k[0]], name: k[1], color: k[2], sq: k[0] === 'qrArea' }; });
   TUNE.tags.forEach(function (g, i) { list.push({ v: g, name: '태그' + (i + 1) + (g.text ? ' ' + g.text : ''), color: TAGC }); });
+  if (TUNE.dday) list.push({ v: TUNE.box.ddayArea, name: '마감 D-day', color: DDC });
   list.forEach(function (e) {
     var v = e.v, d = document.createElement('div');
     d.className = 'bx'; d.style.borderColor = e.color;
@@ -889,7 +917,7 @@ function tuneBoxes() {
 function tuneSave() {
   var t = tplById(TUNE.id), def = tuneTpl(), btn = $('uSave');
   var areas = { area: def.area, posterArea: def.posterArea || null, titleArea: def.titleArea || null, titleColor: def.titleColor || '', qrArea: def.qrArea || null,
-                tagArea: def.tagArea || null, tags: def.tags, hide: def.hide, perSlide: TUNE.per === 1 ? '' : String(TUNE.per), qrUrl: '' };
+                tagArea: def.tagArea || null, tags: def.tags, hide: def.hide, dday: def.dday, ddayArea: def.ddayArea, perSlide: TUNE.per === 1 ? '' : String(TUNE.per), qrUrl: '' };
   btn.disabled = true;
   var p;
   if (t.builtin) {
@@ -899,7 +927,7 @@ function tuneSave() {
       .then(function (l) { afterSave(l, name); });
   } else {
     p = call('apiUpdateTemplate', CODE, t.id, areas).then(function (l) {
-      TEMPLATES = l; TUNE.orig = JSON.parse(JSON.stringify({ box: TUNE.box, hide: TUNE.hide, tags: TUNE.tags, per: TUNE.per }));
+      TEMPLATES = l; TUNE.orig = JSON.parse(JSON.stringify({ box: TUNE.box, hide: TUNE.hide, tags: TUNE.tags, per: TUNE.per, dday: TUNE.dday }));
       toast('「' + t.name + '」 자리를 저장했어요. TV에도 바로 반영돼요.');
     });
   }

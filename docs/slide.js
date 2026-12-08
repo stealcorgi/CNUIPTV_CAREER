@@ -5,7 +5,7 @@
  *     template: 기본 템플릿 이름(Slide.BUILTIN 의 키) 또는 부서가 만든 템플릿 객체
  *               { name, bg(배경 이미지: 드라이브 ID/주소), bgColor(바탕색), color(글자색), accent(강조색), layout('split'|'poster'|'custom'),
  *                 area(내용) / posterArea / titleArea / tagArea(분류·D-day 태그) / qrArea: {x,y,w,h} 화면 대비 %
- *                 tags: [{text,x,y,w,h}] 직접 넣은 태그(최대 4개, 각자 자리), hide: {title,body,tag,poster,qr} 끈 요소
+ *                 tags: [{text,x,y,w,h}] 직접 넣은 태그(최대 3개, 각자 자리), dday: 마감 D-day 표시, ddayArea: 그 자리, hide: {title,body,tag,poster,qr} 끈 요소
  *                 perSlide: 한 화면에 보여줄 홍보 수 1|2|4|'auto', qrUrl: 모든 글의 QR을 이 주소로 }
  *   item.qr: 이 글만 QR을 다른 주소로 (예: 업체 채용 공고 → 기업 홈페이지). 우선순위 item.qr > template.qrUrl > item.url
  *   Slide.render({ kind:'묶음', group:[item…], template }) → 한 화면에 2·4개를 칸으로 나눠 그림 — 올린 템플릿 파일을 AI가 읽어 글자·포스터 자리를 정한 값 }
@@ -34,7 +34,7 @@
   var CSS = [
     '.sl-wrap{position:relative;overflow:hidden;background:#0b1f3a}',
     '.sl{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden;',
-    ' font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;color:var(--c);background:var(--bg);word-break:keep-all}',
+    ' font-family:"KoPubDotum","Malgun Gothic","Apple SD Gothic Neo",sans-serif;color:var(--c);background:var(--bg);word-break:keep-all}',
     '.sl-bg{position:absolute;inset:-40px;background-size:cover;background-position:center;filter:blur(36px) brightness(var(--bri))}',
     '.sl.soft .sl-bg{opacity:.35}',
     '.sl-custom{position:absolute;inset:0;background-size:cover;background-position:center}',
@@ -93,6 +93,7 @@
     '.sl-cq{position:absolute;right:2.2%;bottom:5%;background:#fff;border-radius:10px;padding:6px;box-shadow:0 4px 14px rgba(0,0,0,.2)}',
     '.sl-cq svg{width:100%;height:100%;display:block}',
     '.sl-badge.dday{background:#e53935;color:#fff}',
+    '.sl-dbox{position:absolute;z-index:3;display:flex;align-items:center;justify-content:center;box-sizing:border-box;border-radius:999px;background:#e53935;color:#fff;font-weight:900;white-space:nowrap;overflow:hidden}',
     '.sl.big .sl-title{color:var(--a);font-weight:900;font-size:84px}',
     '.sl.big.text .sl-title{font-size:112px}',
     '.sl-cap{position:absolute;left:0;right:0;bottom:0;padding:24px 40px;font-size:44px;font-weight:700;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.75))}'
@@ -101,7 +102,9 @@
   function injectCss() {
     if (document.getElementById('sl-css')) return;
     var s = document.createElement('style');
-    s.id = 'sl-css'; s.textContent = CSS;
+    s.id = 'sl-css';
+    s.textContent = '@font-face{font-family:"KoPubDotum";font-weight:400 600;font-display:swap;src:url("' + BASE + 'fonts/kopub-dotum-medium.woff") format("woff")}\n' +
+                    '@font-face{font-family:"KoPubDotum";font-weight:700 900;font-display:swap;src:url("' + BASE + 'fonts/kopub-dotum-bold.woff") format("woff")}\n' + CSS;
     document.head.appendChild(s);
   }
 
@@ -146,7 +149,8 @@
       if (t.titleArea && t.titleArea.w > 0) { o.titleArea = t.titleArea; o.titleColor = t.titleColor || o.color; }
       if (t.qrArea && t.qrArea.w > 0) o.qrArea = t.qrArea;
       if (t.tagArea && t.tagArea.w > 0) o.tagArea = t.tagArea;
-      o.tags = (t.tags || []).filter(function (g) { return g && String(g.text || '').trim() && g.w > 0; }).slice(0, 4);
+      o.tags = (t.tags || []).filter(function (g) { return g && String(g.text || '').trim() && g.w > 0; }).slice(0, 3);
+      o.dday = !!t.dday; if (t.ddayArea && t.ddayArea.w > 0) o.ddayArea = t.ddayArea;
       o.hide = t.hide || {};
       if (t.qrUrl) o.qrUrl = t.qrUrl;
       if (t.perSlide) o.perSlide = t.perSlide;
@@ -156,7 +160,7 @@
       return o;
     }
     if (BUILTIN[DEFAULT]) return theme(BUILTIN[DEFAULT]);
-    var n = {}; Object.keys(BASES.navy).forEach(function (k) { n[k] = BASES.navy[k]; }); n.hide = {}; n.tags = []; return n;
+    var n = {}; Object.keys(BASES.navy).forEach(function (k) { n[k] = BASES.navy[k]; }); n.hide = {}; n.tags = []; n.dday = false; return n;
   }
 
   function isLight(hex) {
@@ -170,7 +174,7 @@
     var rows = th.layout === 'poster' ? [['기간', it.period], ['장소', it.place]]
                                       : [['기간', it.period], ['대상', it.target], ['장소', it.place], ['신청', it.apply]];
     rows.forEach(function (p) { if (p[1]) meta += '<dt>' + p[0] + '</dt><dd>' + esc(p[1]) + '</dd>'; });
-    var badges = '', dd = dday(it);
+    var badges = '', dd = th.ddayArea ? '' : dday(it, th);
     if (dd) badges += '<span class="sl-badge dday">' + dd + '</span>';
     if (it.badge) badges += '<span class="sl-badge">' + esc(it.badge) + '</span>';
     if (it.dept) badges += '<span class="sl-badge dept">' + esc(it.dept) + '</span>';
@@ -222,6 +226,24 @@
       d.style.cssText = 'left:' + 19.2 * g.x + 'px;top:' + 10.8 * g.y + 'px;width:' + 19.2 * g.w + 'px;height:' + h + 'px;font-size:' + Math.max(14, Math.min(72, h * 0.55)) + 'px';
       sl.appendChild(d);
     });
+  }
+
+  /* 마감 D-day를 템플릿에서 정한 자리(%)에 */
+  function placeDday(sl, it, th) {
+    var t = dday(it, th), a = th.ddayArea; if (!t || !a) return;
+    var d = document.createElement('div'), h = 10.8 * a.h;
+    d.className = 'sl-dbox'; d.textContent = t;
+    d.style.cssText = 'left:' + 19.2 * a.x + 'px;top:' + 10.8 * a.y + 'px;width:' + 19.2 * a.w + 'px;height:' + h + 'px;font-size:' + Math.max(14, Math.min(72, h * 0.55)) + 'px';
+    sl.appendChild(d);
+  }
+  /* 담당자가 승인대기에서 정한 제목·내용 글자 크기(배율)·색 */
+  function applyText(sl, st) {
+    st = st || {};
+    function scale(el, k) { if (k && k !== 1 && el) el.style.fontSize = parseFloat(getComputedStyle(el).fontSize) * k + 'px'; }
+    var ts = +st.ts || 1, bs = +st.bs || 1;
+    [].forEach.call(sl.querySelectorAll('.sl-title, .sl-cb h2'), function (t) { scale(t, ts); if (st.tc) t.style.color = st.tc; });
+    [].forEach.call(sl.querySelectorAll('.sl-lines li, .sl-meta dt, .sl-meta dd, .sl-cb p'), function (e) { scale(e, bs); });
+    if (st.bc) [].forEach.call(sl.querySelectorAll('.sl-lines li, .sl-meta dd, .sl-cb p'), function (e) { e.style.color = st.bc; });
   }
 
   /* QR을 글자 칸 밖, 정한 자리(%)로 옮긴다. 정사각형: 가로 % 기준 */
@@ -288,8 +310,8 @@
   }
 
   /* 꾸밈: 마감 D-day (송출 끝 날짜 = 마감일) */
-  function dday(it) {
-    if (!it.style || !it.style.dday || !/^\d{4}-\d{2}-\d{2}$/.test(String(it.end || ''))) return '';
+  function dday(it, th) {
+    if (!((it.style && it.style.dday) || (th && th.dday)) || !/^\d{4}-\d{2}-\d{2}$/.test(String(it.end || ''))) return '';
     var t = new Date(), a = Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()), p = String(it.end).split('-');
     var n = Math.round((Date.UTC(+p[0], +p[1] - 1, +p[2]) - a) / 86400000);
     return n > 0 ? '마감 D-' + n : n === 0 ? '오늘 마감' : '';
@@ -319,7 +341,7 @@
                  .map(function (p) { return '<p><b>' + p[0] + '</b>' + esc(p[1]) + '</p>'; }).join('');
       html += '<div class="sl-cell" style="left:' + (X + (i % cols) * (cw + gap)) + 'px;top:' + (Y + Math.floor(i / cols) * (ch + gap)) + 'px;width:' + cw + 'px;height:' + ch + 'px;font-size:' + fs + 'px">' +
         (img ? '<div class="sl-cimg"><img src="' + esc(img) + '" alt=""></div>' : '') +
-        '<div class="sl-cb" style="padding-right:' + (q ? qs * 0.6 : 0) + 'px">' + (H.tag ? '' : (dday(it) ? '<span class="sl-badge dday">' + dday(it) + '</span>' : '') + (it.badge ? '<span class="sl-badge">' + esc(it.badge) + '</span>' : '')) +
+        '<div class="sl-cb" style="padding-right:' + (q ? qs * 0.6 : 0) + 'px">' + ((dday(it, th) ? '<span class="sl-badge dday">' + dday(it, th) + '</span>' : '') + (it.badge && !H.tag ? '<span class="sl-badge">' + esc(it.badge) + '</span>' : '')) +
           '<h2' + (it.style && it.style.big ? ' style="color:var(--a)"' : '') + '>' + esc(it.title || '제목 확인 필요') + '</h2>' + meta + '</div>' + q + '</div>';
     });
     var ta = th.titleArea, head = ta && !th.hide.title &&                        // 제목 자리가 칸들과 안 겹칠 때만 '알려드립니다'
@@ -328,6 +350,7 @@
     if (head) placeTitle(sl, th);
     customTags(sl, th);
     box.appendChild(sl); fit(box, sl);
+    [].forEach.call(sl.querySelectorAll('.sl-cell'), function (cell, i) { applyText(cell, its[i] && its[i].style); });
     if (!box.__slResize) { box.__slResize = true; root.addEventListener('resize', function () { var s = box.querySelector('.sl'); if (s) fit(box, s); }); }
     var imgs = [].slice.call(sl.querySelectorAll('img'));
     return Promise.all(imgs.map(function (im) { return new Promise(function (ok) { if (im.complete) return ok(); im.onload = im.onerror = function () { ok(); }; setTimeout(ok, 15000); }); }))
@@ -356,6 +379,8 @@
     if (th.tagArea) placeTags(sl, th);
     if (th.qrArea) placeQr(sl, th);
     customTags(sl, th);
+    placeDday(sl, item, th);
+    applyText(sl, item.style);
     fit(box, sl);
     if (!box.__slResize) {
       box.__slResize = true;
