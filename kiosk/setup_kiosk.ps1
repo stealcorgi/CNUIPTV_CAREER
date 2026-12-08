@@ -8,7 +8,11 @@
        - 브라우저가 꺼지면(오류, 실수로 Alt+F4) 5초 뒤 다시 띄운다.
     2) Windows 시작프로그램에 등록 → 미니PC가 켜지면 자동으로 재생.
     3) 바탕화면에 [TV 홍보 도우미 시작] / [TV 홍보 도우미 중지] 바로가기를 만든다.
-    4) 전원 옵션: 화면 꺼짐·절전 모드 끔 (전원 연결 시).
+    4) 전원 옵션: 화면 꺼짐·절전 모드 끔 (전원 연결 시). 원래 값은 백업해 두고 해제 때 되돌린다.
+    5) 업체 플레이어(UXBuilder, D:\Uxplayer)가 있으면 '지우지 않고 잠시 멈춘다'.
+       - 시작프로그램의 JobAlive 바로가기를 백업 폴더로 옮기고, JobAlive·UxPlayer·CliAgency 를 끈다.
+       - 업체 플레이어가 하던 '매일 18:00 PC 끄기'(ClientInformation.ini SHUTTIME)를 Windows 작업으로 대신한다.
+       - 해제(-Remove)하면 바로가기를 제자리로 돌려놓고 JobAlive 를 다시 켠다 → 원래 송출로 복구.
 
   사용
     설치 :  powershell -ExecutionPolicy Bypass -File setup_kiosk.ps1 -Tv TV1
@@ -34,6 +38,68 @@ $AutoLnk  = Join-Path $Startup "TV 홍보 도우미.lnk"
 $StartLnk = Join-Path $Desktop "TV 홍보 도우미 시작.lnk"
 $StopLnk  = Join-Path $Desktop "TV 홍보 도우미 중지.lnk"
 $Ps       = Join-Path $env:WINDIR "System32\WindowsPowerShell\v1.0\powershell.exe"
+$UxDir    = "D:\Uxplayer"
+$Backup   = Join-Path $Dir "ux_backup"
+$ShutTask = "TV홍보도우미 자동종료"
+
+# ---- 업체 플레이어(UXBuilder) 잠시 멈춤 / 복구 ----
+function Get-AcMinutes([string]$sub, [string]$setting) {
+  $line = powercfg /query SCHEME_CURRENT $sub $setting | Where-Object { $_ -match 'AC' -and $_ -match '0x[0-9a-fA-F]+' } | Select-Object -First 1
+  if ($line -match '(0x[0-9a-fA-F]+)\s*$') { return [int]([Convert]::ToInt32($Matches[1], 16) / 60) }
+  return $null
+}
+function Save-Power {
+  New-Item -ItemType Directory -Force -Path $Backup | Out-Null
+  $f = Join-Path $Backup "power.txt"
+  if (Test-Path $f) { return }                    # 두 번 설치해도 처음 값을 지킨다
+  $m = Get-AcMinutes SUB_VIDEO VIDEOIDLE; $st = Get-AcMinutes SUB_SLEEP STANDBYIDLE
+  if ($m -ne $null -and $st -ne $null) { Set-Content -Path $f -Value "$m`n$st" }
+}
+function Restore-Power {
+  $f = Join-Path $Backup "power.txt"
+  if (-not (Test-Path $f)) { return "백업 없음 (그대로 둠)" }
+  $v = Get-Content $f
+  powercfg /change monitor-timeout-ac $v[0] | Out-Null
+  powercfg /change standby-timeout-ac $v[1] | Out-Null
+  Remove-Item -Force $f
+  return "화면 꺼짐 $($v[0])분 · 절전 $($v[1])분 (0 = 안 함) 으로 복구"
+}
+function Pause-Ux {
+  New-Item -ItemType Directory -Force -Path $Backup | Out-Null
+  $moved = @()
+  Get-ChildItem -Path $Startup -Filter "*JobAlive*" -ErrorAction SilentlyContinue | ForEach-Object {
+    Move-Item -Force -Path $_.FullName -Destination (Join-Path $Backup $_.Name); $moved += $_.Name
+  }
+  foreach ($n in "JobAlive", "UxPlayer", "UXPlaye_old", "CliAgency") {   # 감시 프로그램(JobAlive)부터 끈다
+    Get-Process -Name $n -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+  }
+  # 업체 플레이어가 하던 매일 PC 끄기를 대신한다
+  $ini = Join-Path $UxDir "ClientInformation.ini"; $hhmm = "1800"
+  if (Test-Path $ini) {
+    $t = Get-Content $ini -Raw
+    if ($t -match '(?ms)\[SHUTTIME\][^\[]*?USE=(\d)' -and $Matches[1] -eq '0') { $hhmm = "" }
+    elseif ($t -match '(?ms)\[SHUTTIME\][^\[]*?COMMON=(\d{4})') { $hhmm = $Matches[1] }
+  }
+  $shut = "없음 (업체 설정에서 꺼 둠)"
+  if ($hhmm) {
+    $at = $hhmm.Substring(0, 2) + ":" + $hhmm.Substring(2, 2)
+    schtasks /create /f /tn $ShutTask /sc daily /st $at /tr "shutdown /s /f /t 60" | Out-Null
+    $shut = if ($LASTEXITCODE -eq 0) { "매일 $at PC 끄기 (업체 플레이어 설정과 같음)" } else { "등록 실패 - 자동 종료가 안 됨 (관리자 권한으로 다시 실행)" }
+  }
+  return @{ moved = ($moved -join ", "); shut = $shut }
+}
+function Resume-Ux {
+  schtasks /delete /f /tn $ShutTask 2>$null | Out-Null
+  $back = @()
+  if (Test-Path $Backup) {
+    Get-ChildItem -Path $Backup -Filter "*.lnk" | ForEach-Object {
+      Move-Item -Force -Path $_.FullName -Destination (Join-Path $Startup $_.Name); $back += $_.Name
+    }
+  }
+  $job = Join-Path $UxDir "JobAlive.exe"
+  if ($back.Count -and (Test-Path $job)) { Start-Process -FilePath $job -WorkingDirectory $UxDir }
+  return ($back -join ", ")
+}
 
 function New-Shortcut([string]$Path, [string]$ScriptFile) {
   $sh = New-Object -ComObject WScript.Shell
@@ -55,7 +121,12 @@ function Stop-Kiosk {
 if ($Remove) {
   if (Test-Path $Dir) { Stop-Kiosk }
   Remove-Item -Force -ErrorAction SilentlyContinue $AutoLnk, $StartLnk, $StopLnk
+  $back = Resume-Ux
+  $pw = Restore-Power
   Write-Host "키오스크 자동 시작을 해제했습니다. (브라우저 데이터 폴더 $Dir 는 남겨 둠)"
+  Write-Host "  전원      : $pw"
+  if ($back) { Write-Host "  업체 플레이어: 시작프로그램에 '$back' 를 되돌리고 JobAlive 를 다시 켰습니다 → 원래 송출로 복구" -ForegroundColor Green }
+  else { Write-Host "  업체 플레이어: 되돌릴 백업이 없습니다 (처음부터 없었거나 이미 복구됨)" }
   exit 0
 }
 
@@ -130,6 +201,13 @@ New-Shortcut $AutoLnk  (Join-Path $Dir "kiosk.ps1")
 New-Shortcut $StartLnk (Join-Path $Dir "kiosk.ps1")
 New-Shortcut $StopLnk  (Join-Path $Dir "kiosk_stop.ps1")
 
+# ---- 업체 플레이어 잠시 멈춤 (지우지 않음) + 원래 전원 설정 백업 ----
+Save-Power
+$ux = $null
+if ((Test-Path (Join-Path $UxDir "JobAlive.exe")) -or (Get-ChildItem -Path $Startup -Filter "*JobAlive*" -ErrorAction SilentlyContinue)) {
+  $ux = Pause-Ux
+}
+
 # ---- 전원: 화면 꺼짐/절전 끔 (전원 연결 시) ----
 try {
   powercfg /change monitor-timeout-ac 0 | Out-Null
@@ -144,6 +222,11 @@ Write-Host "  주소      : $Url"
 Write-Host "  브라우저  : $Browser"
 Write-Host "  자동 시작 : $AutoLnk"
 Write-Host "  전원      : $power"
+if ($ux) {
+  Write-Host "  업체 플레이어: 멈춤 (지우지 않음). 시작프로그램 바로가기 '$($ux.moved)' → $Backup" -ForegroundColor Yellow
+  Write-Host "  PC 끄기   : $($ux.shut)"
+  Write-Host "  원래대로  : 해제.bat 실행 → 업체 플레이어 복구"
+}
 Write-Host "  중지      : 바탕화면 [TV 홍보 도우미 중지] (키보드로는 Ctrl+Alt+Del → 바탕화면에서 실행)"
 Write-Host ""
 
