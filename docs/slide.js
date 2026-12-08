@@ -4,7 +4,8 @@
  *     image: 구글 드라이브 파일 ID 또는 이미지 주소. 없으면 글자 카드로 그린다.
  *     template: 기본 템플릿 이름(Slide.BUILTIN 의 키) 또는 부서가 만든 템플릿 객체
  *               { name, bg(배경 이미지: 드라이브 ID/주소), bgColor(바탕색), color(글자색), accent(강조색), layout('split'|'poster'|'custom'),
- *                 area / posterArea / titleArea / qrArea: {x,y,w,h} 화면 대비 %
+ *                 area(내용) / posterArea / titleArea / tagArea(분류·D-day 태그) / qrArea: {x,y,w,h} 화면 대비 %
+ *                 tags: [{text,x,y,w,h}] 직접 넣은 태그(최대 4개, 각자 자리), hide: {title,body,tag,poster,qr} 끈 요소
  *                 perSlide: 한 화면에 보여줄 홍보 수 1|2|4|'auto', qrUrl: 모든 글의 QR을 이 주소로 }
  *   item.qr: 이 글만 QR을 다른 주소로 (예: 업체 채용 공고 → 기업 홈페이지). 우선순위 item.qr > template.qrUrl > item.url
  *   Slide.render({ kind:'묶음', group:[item…], template }) → 한 화면에 2·4개를 칸으로 나눠 그림 — 올린 템플릿 파일을 AI가 읽어 글자·포스터 자리를 정한 값 }
@@ -71,6 +72,11 @@
     '.sl.lay-custom .sl-brand{display:none}',
     '.sl-tbox{position:absolute;display:flex;align-items:center;overflow:hidden}',
     '.sl-tbox .sl-title{margin:0;line-height:1.15}',
+    '.sl-gbox{position:absolute;z-index:2;display:flex;align-items:center;overflow:hidden}',
+    '.sl-gbox .sl-badges{margin:0;flex-wrap:nowrap;gap:.4em}',
+    '.sl-gbox .sl-badge{font-size:1em;padding:.2em .75em;white-space:nowrap}',
+    '.sl-ctag{position:absolute;z-index:2;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:0 .6em;border-radius:999px;',
+    ' background:var(--a);color:var(--ai);font-weight:800;white-space:nowrap;overflow:hidden}',
     /* PPT 한 장 / 영상 미리보기: 화면 가득 */
     '.sl-full{position:absolute;inset:0;background:#000 center/contain no-repeat}',
     '.sl-play{position:absolute;left:50%;top:50%;width:220px;height:220px;margin:-110px 0 0 -110px;border-radius:50%;background:rgba(0,0,0,.55);',
@@ -139,6 +145,9 @@
       if (t.posterArea && t.posterArea.w > 0) o.posterArea = t.posterArea;
       if (t.titleArea && t.titleArea.w > 0) { o.titleArea = t.titleArea; o.titleColor = t.titleColor || o.color; }
       if (t.qrArea && t.qrArea.w > 0) o.qrArea = t.qrArea;
+      if (t.tagArea && t.tagArea.w > 0) o.tagArea = t.tagArea;
+      o.tags = (t.tags || []).filter(function (g) { return g && String(g.text || '').trim() && g.w > 0; }).slice(0, 4);
+      o.hide = t.hide || {};
       if (t.qrUrl) o.qrUrl = t.qrUrl;
       if (t.perSlide) o.perSlide = t.perSlide;
       o.custom = imageUrl(t.bg);
@@ -146,7 +155,8 @@
       if (o.custom) o.card = 'transparent';
       return o;
     }
-    return BUILTIN[DEFAULT] ? theme(BUILTIN[DEFAULT]) : BASES.navy;
+    if (BUILTIN[DEFAULT]) return theme(BUILTIN[DEFAULT]);
+    var n = {}; Object.keys(BASES.navy).forEach(function (k) { n[k] = BASES.navy[k]; }); n.hide = {}; n.tags = []; return n;
   }
 
   function isLight(hex) {
@@ -156,7 +166,7 @@
   }
 
   function html(it, th) {
-    var img = imageUrl(it.image), meta = '';
+    var img = (th.hide || {}).poster ? '' : imageUrl(it.image), meta = '', H = th.hide || {};
     var rows = th.layout === 'poster' ? [['기간', it.period], ['장소', it.place]]
                                       : [['기간', it.period], ['대상', it.target], ['장소', it.place], ['신청', it.apply]];
     rows.forEach(function (p) { if (p[1]) meta += '<dt>' + p[0] + '</dt><dd>' + esc(p[1]) + '</dd>'; });
@@ -164,9 +174,11 @@
     if (dd) badges += '<span class="sl-badge dday">' + dd + '</span>';
     if (it.badge) badges += '<span class="sl-badge">' + esc(it.badge) + '</span>';
     if (it.dept) badges += '<span class="sl-badge dept">' + esc(it.dept) + '</span>';
-    var lines = (it.lines || []).filter(Boolean).slice(0, 3).map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('');
+    if (H.tag) badges = '';
+    if (H.body) meta = '';
+    var lines = H.body ? [] : (it.lines || []).filter(Boolean).slice(0, 3).map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('');
     var qr = '', link = qrLink(it, th);
-    if (link && root.QR) {
+    if (link && root.QR && !H.qr) {
       try { qr = '<div class="sl-qr"><span>자세히 보기</span><div class="q">' + root.QR.svg(link, { ecl: 'M', margin: 1 }) + '</div></div>'; }
       catch (e) { qr = ''; }
     }
@@ -175,7 +187,7 @@
       (img ? '<div class="sl-poster"><img src="' + esc(img) + '" alt=""></div>' : '') +
       '<div class="sl-panel">' +
         (badges ? '<div class="sl-badges">' + badges + '</div>' : '') +
-        '<h1 class="sl-title">' + esc(it.title || '제목 확인 필요') + '</h1>' +
+        (H.title ? '' : '<h1 class="sl-title">' + esc(it.title || '제목 확인 필요') + '</h1>') +
         (lines ? '<ul class="sl-lines">' + lines + '</ul>' : '') +
         (meta ? '<dl class="sl-meta">' + meta + '</dl>' : '') +
         '<div class="sl-foot"><div class="sl-brand">전남대학교 · CNU IPTV 도우미</div>' + qr + '</div>' +
@@ -192,6 +204,24 @@
     if (t) { box.appendChild(t); t.style.fontSize = Math.max(34, Math.min(72, h * 0.42)) * (sl.classList.contains('big') ? 1.2 : 1) + 'px'; }
     sl.appendChild(box);
     if (b && !b.children.length) b.remove();
+  }
+
+  /* 분류·D-day 태그 묶음을 정한 자리(%)로 옮긴다. 글자 크기는 칸 높이에 맞춘다 */
+  function placeTags(sl, th) {
+    var a = th.tagArea, b = sl.querySelector('.sl-badges'); if (!b) return;
+    var box = document.createElement('div'), h = 10.8 * a.h;
+    box.className = 'sl-gbox';
+    box.style.cssText = 'left:' + 19.2 * a.x + 'px;top:' + 10.8 * a.y + 'px;width:' + 19.2 * a.w + 'px;height:' + h + 'px;font-size:' + Math.max(16, Math.min(64, h * 0.5)) + 'px';
+    box.appendChild(b); sl.appendChild(box);
+  }
+  /* 직접 넣은 태그: 하나씩 정한 자리(%)에 */
+  function customTags(sl, th) {
+    (th.tags || []).forEach(function (g) {
+      var d = document.createElement('div'), h = 10.8 * g.h;
+      d.className = 'sl-ctag'; d.textContent = String(g.text).slice(0, 20);
+      d.style.cssText = 'left:' + 19.2 * g.x + 'px;top:' + 10.8 * g.y + 'px;width:' + 19.2 * g.w + 'px;height:' + h + 'px;font-size:' + Math.max(14, Math.min(72, h * 0.55)) + 'px';
+      sl.appendChild(d);
+    });
   }
 
   /* QR을 글자 칸 밖, 정한 자리(%)로 옮긴다. 정사각형: 가로 % 기준 */
@@ -213,10 +243,11 @@
       ar = { x: x1, y: y1, w: Math.max(ar.x + ar.w, pa.x + pa.w) - x1, h: Math.max(ar.y + ar.h, pa.y + pa.h) - y1 };
     }
     var a = px(ar), panel = sl.querySelector('.sl-panel'), poster = sl.querySelector('.sl-poster');
-    var k = Math.max(.55, Math.min(1.25, a.w / 840, a.h / 960));
-    if (!hasImg) k = Math.max(.55, Math.min(1.25, a.w / 1100, a.h / 960));
+    var bh = (th.titleArea || th.hide.title ? 620 : 960) - (th.qrArea || th.hide.qr ? 250 : 0);
+    var k = Math.max(.55, Math.min(1.25, a.w / 840, a.h / bh));
+    if (!hasImg) k = Math.max(.55, Math.min(1.25, a.w / 1100, a.h / bh));
     panel.style.cssText = 'left:' + a.x + 'px;top:' + a.y + 'px;right:auto;bottom:auto;width:' + (a.w / k) + 'px;height:' + (a.h / k) +
-                          'px;box-sizing:border-box;transform:scale(' + k + ');transform-origin:0 0';
+                          'px;box-sizing:border-box;transform:scale(' + k + ');transform-origin:0 0' + (th.qrArea || th.hide.qr ? ';padding-bottom:0' : '');
     if (poster) {
       var p = th.posterArea ? px(th.posterArea) : null;
       if (!p) {                                   // 포스터 자리를 안 정했으면 글자 칸 반대쪽 빈 곳
@@ -282,17 +313,20 @@
     var fs = Math.max(18, Math.min(46, cw / 17, ch / 8.5)), qs = Math.min(ch * 0.36, cw * 0.2);
     var html = th.custom ? '<div class="sl-custom" style="background-image:url(\'' + esc(th.custom) + '\')"></div>' : '';
     its.forEach(function (it, i) {
-      var img = imageUrl(it.image), link = qrLink(it, th), q = '';
+      var H = th.hide, img = H.poster ? '' : imageUrl(it.image), link = H.qr ? '' : qrLink(it, th), q = '';
       if (link && root.QR) { try { q = '<div class="sl-cq" style="width:' + qs + 'px;height:' + qs + 'px">' + root.QR.svg(link, { ecl: 'M', margin: 1 }) + '</div>'; } catch (e) {} }
-      var meta = [['기간', it.period], ['대상', it.target], ['장소', it.place]].filter(function (p) { return p[1]; })
+      var meta = H.body ? '' : [['기간', it.period], ['대상', it.target], ['장소', it.place]].filter(function (p) { return p[1]; })
                  .map(function (p) { return '<p><b>' + p[0] + '</b>' + esc(p[1]) + '</p>'; }).join('');
       html += '<div class="sl-cell" style="left:' + (X + (i % cols) * (cw + gap)) + 'px;top:' + (Y + Math.floor(i / cols) * (ch + gap)) + 'px;width:' + cw + 'px;height:' + ch + 'px;font-size:' + fs + 'px">' +
         (img ? '<div class="sl-cimg"><img src="' + esc(img) + '" alt=""></div>' : '') +
-        '<div class="sl-cb" style="padding-right:' + (q ? qs * 0.6 : 0) + 'px">' + (dday(it) ? '<span class="sl-badge dday">' + dday(it) + '</span>' : '') + (it.badge ? '<span class="sl-badge">' + esc(it.badge) + '</span>' : '') +
+        '<div class="sl-cb" style="padding-right:' + (q ? qs * 0.6 : 0) + 'px">' + (H.tag ? '' : (dday(it) ? '<span class="sl-badge dday">' + dday(it) + '</span>' : '') + (it.badge ? '<span class="sl-badge">' + esc(it.badge) + '</span>' : '')) +
           '<h2' + (it.style && it.style.big ? ' style="color:var(--a)"' : '') + '>' + esc(it.title || '제목 확인 필요') + '</h2>' + meta + '</div>' + q + '</div>';
     });
-    sl.innerHTML = html + (th.titleArea ? '<h1 class="sl-title">알려드립니다</h1>' : '');
-    if (th.titleArea) placeTitle(sl, th);
+    var ta = th.titleArea, head = ta && !th.hide.title &&                        // 제목 자리가 칸들과 안 겹칠 때만 '알려드립니다'
+      (ta.y + ta.h <= ar.y + 1 || ta.y >= ar.y + ar.h - 1 || ta.x + ta.w <= ar.x + 1 || ta.x >= ar.x + ar.w - 1);
+    sl.innerHTML = html + (head ? '<h1 class="sl-title">알려드립니다</h1>' : '');
+    if (head) placeTitle(sl, th);
+    customTags(sl, th);
     box.appendChild(sl); fit(box, sl);
     if (!box.__slResize) { box.__slResize = true; root.addEventListener('resize', function () { var s = box.querySelector('.sl'); if (s) fit(box, s); }); }
     var imgs = [].slice.call(sl.querySelectorAll('img'));
@@ -311,7 +345,7 @@
     box.classList.add('sl-wrap');
     box.innerHTML = '';
     var sl = document.createElement('div');
-    var hasImg = !!imageUrl(item.image);
+    var hasImg = !!imageUrl(item.image) && !th.hide.poster;
     sl.className = 'sl' + (hasImg ? '' : ' text') + (th.layout === 'poster' && hasImg && !th.area ? ' lay-poster' : '') + (th.area ? ' lay-custom' : '') + (th.soft ? ' soft' : '') + (item.style && item.style.big ? ' big' : '');
     sl.style.cssText = '--c:' + th.color + ';--a:' + th.accent + ';--ai:' + th.ink + ';--bg:' + th.bg +
                        ';--card:' + th.card + ';--bri:' + th.bright;
@@ -319,7 +353,9 @@
     box.appendChild(sl);
     if (th.area) place(sl, th, hasImg);
     if (th.titleArea) placeTitle(sl, th);
+    if (th.tagArea) placeTags(sl, th);
     if (th.qrArea) placeQr(sl, th);
+    customTags(sl, th);
     fit(box, sl);
     if (!box.__slResize) {
       box.__slResize = true;

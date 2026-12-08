@@ -21,7 +21,7 @@ var APP = {
     tv:      ['코드', '이름', '위치', '부서', '마지막신호', '상태', '알림보냄', '플레이어버전'],
     dept:    ['부서', '담당메일', '접속코드', '자동승인', '기본TV', '기본템플릿'],
     source:  ['ID', '부서', '이름', '주소', '방식', 'TV', '상태', '본글목록', '마지막확인', '마지막결과', '연속실패', '등록시각', '확인시각', '요일', '최근일수'],
-    template:['ID', '이름', '부서', '기반', '배경', '글자색', '강조색', '배치', '등록시각', '영역', '포스터영역', '바탕색', 'AI판단', '제목영역', '제목색', 'QR영역', 'QR주소', '공지수'],
+    template:['ID', '이름', '부서', '기반', '배경', '글자색', '강조색', '배치', '등록시각', '영역', '포스터영역', '바탕색', 'AI판단', '제목영역', '제목색', 'QR영역', 'QR주소', '공지수', '태그영역', '태그', '숨김'],
     program: ['TV', '순서', '종류', '콘텐츠ID', '반복', '표시초', '시작시각', '끝시각', '요일'],
     log:     ['시각', '단계', '콘텐츠ID', '내용', '소요ms', '토큰수', '결과'],
     eval:    ['평가ID', '원문주소', '정답_적합', '정답_제목', '정답_종료일', '버전', 'AI_적합', 'AI_제목', 'AI_종료일', '적합일치', '종료일일치', '실행회차', '시각']
@@ -263,9 +263,23 @@ function templateMap_() {
                 color: t['글자색'], accent: t['강조색'], layout: t['배치'] || 'split', bgColor: t['바탕색'] || '',
                 area: parseJson_(t['영역']), posterArea: parseJson_(t['포스터영역']),
                 titleArea: parseJson_(t['제목영역']), titleColor: t['제목색'] || '', qrArea: parseJson_(t['QR영역']),
-                qrUrl: t['QR주소'] || '', perSlide: t['공지수'] || '' };
+                qrUrl: t['QR주소'] || '', perSlide: t['공지수'] || '',
+                tagArea: parseJson_(t['태그영역']), tags: parseJson_(t['태그']) || [], hide: parseJson_(t['숨김']) || {} };
   });
   return m;
+}
+
+/* 직접 넣은 태그(최대 4개, 글자 20자)와 끈 요소 정리 */
+function tagsJson_(a) {
+  var l = (a || []).filter(function (g) { return g && String(g.text || '').trim() && +g.w > 0; }).slice(0, 4).map(function (g) {
+    return { text: String(g.text).trim().slice(0, 20), x: +g.x || 0, y: +g.y || 0, w: +g.w, h: +g.h || 6 };
+  });
+  return l.length ? JSON.stringify(l) : '';
+}
+function hideJson_(h) {
+  var o = {};
+  ['title', 'body', 'tag', 'poster', 'qr'].forEach(function (k) { if (h && h[k]) o[k] = 1; });
+  return Object.keys(o).length ? JSON.stringify(o) : '';
 }
 
 function parseJson_(v) { try { return v ? JSON.parse(v) : null; } catch (e) { return null; } }
@@ -375,7 +389,8 @@ function apiSaveTemplate(code, t) {
                         '배치': t.layout || 'split', '등록시각': now_(), '바탕색': t.bgColor || '',
                         '영역': t.area ? JSON.stringify(t.area) : '', '포스터영역': t.posterArea ? JSON.stringify(t.posterArea) : '',
                         'AI판단': t.reason || '', '제목영역': t.titleArea ? JSON.stringify(t.titleArea) : '', '제목색': t.titleColor || '',
-                        'QR영역': t.qrArea ? JSON.stringify(t.qrArea) : '', 'QR주소': t.qrUrl || '', '공지수': t.perSlide || '' });
+                        'QR영역': t.qrArea ? JSON.stringify(t.qrArea) : '', 'QR주소': t.qrUrl || '', '공지수': t.perSlide || '',
+                        '태그영역': t.tagArea ? JSON.stringify(t.tagArea) : '', '태그': tagsJson_(t.tags), '숨김': hideJson_(t.hide) });
   log_('템플릿', '', u.name + ' 템플릿 추가: ' + t.name, '', '', '완료');
   return templatesFor_(u);
 }
@@ -393,7 +408,8 @@ function apiUpdateTemplate(code, id, a) {
   tplHead_();
   update_('template', hit._row, { '배치': 'custom', '영역': js(a.area), '포스터영역': js(a.posterArea), '제목영역': js(a.titleArea),
                                   '제목색': a.titleColor || hit['제목색'] || '', 'QR영역': js(a.qrArea),
-                                  'QR주소': a.qrUrl || '', '공지수': a.perSlide || '' });
+                                  'QR주소': a.qrUrl || '', '공지수': a.perSlide || '',
+                                  '태그영역': js(a.tagArea), '태그': tagsJson_(a.tags), '숨김': hideJson_(a.hide) });
   log_('템플릿', '', u.name + ' 템플릿 자리 조정: ' + hit['이름'], '', '', '완료');
   return templatesFor_(u);
 }
