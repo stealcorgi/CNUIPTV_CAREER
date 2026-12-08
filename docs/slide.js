@@ -6,9 +6,9 @@
  *               { name, bg(배경 이미지: 드라이브 ID/주소), bgColor(바탕색), color(글자색), accent(강조색), layout('split'|'poster'|'custom'),
  *                 area(내용) / posterArea / titleArea / tagArea(분류·D-day 태그) / qrArea: {x,y,w,h} 화면 대비 %
  *                 tags: [{text,x,y,w,h}] 직접 넣은 태그(최대 3개, 각자 자리), dday: 마감 D-day 표시, ddayArea: 그 자리, hide: {title,body,tag,poster,qr} 끈 요소
- *                 perSlide: 한 화면에 보여줄 홍보 수 1|2|4|'auto', qrUrl: 모든 글의 QR을 이 주소로 }
+ *                 perSlide: 한 화면에 보여줄 홍보 수 1|2|3|4|'auto', qrUrl: 모든 글의 QR을 이 주소로 }
  *   item.qr: 이 글만 QR을 다른 주소로 (예: 업체 채용 공고 → 기업 홈페이지). 우선순위 item.qr > template.qrUrl > item.url
- *   Slide.render({ kind:'묶음', group:[item…], template }) → 한 화면에 2·4개를 칸으로 나눠 그림 — 올린 템플릿 파일을 AI가 읽어 글자·포스터 자리를 정한 값 }
+ *   Slide.render({ kind:'묶음', group:[item…], template }) → 한 화면에 2·3·4개를 칸으로 나눠 그림 — 올린 템플릿 파일을 AI가 읽어 글자·포스터 자리를 정한 값 }
  * qr.js 를 먼저 불러야 QR이 나온다(없으면 QR 자리를 비움). */
 (function (root) {
   'use strict';
@@ -70,8 +70,10 @@
     '.sl.lay-poster .sl-brand{display:none}',
     '.sl.lay-poster .sl-qr .q{width:170px;height:170px}',
     '.sl.lay-custom .sl-brand{display:none}',
-    '.sl-tbox{position:absolute;display:flex;align-items:center;overflow:hidden}',
-    '.sl-tbox .sl-title{margin:0;line-height:1.15}',
+    '.sl-tbox{position:absolute;display:flex;align-items:center;justify-content:center;text-align:center;overflow:hidden}',
+    '.sl-tbox .sl-title{margin:0;line-height:1.15;width:100%}',
+    '.sl-lines.many li{font-size:31px;line-height:1.3;margin-bottom:6px}',
+    '.sl-lines.many li:before{top:16px;width:13px;height:13px}',
     '.sl-gbox{position:absolute;z-index:2;display:flex;align-items:center;overflow:hidden}',
     '.sl-gbox .sl-badges{margin:0;flex-wrap:nowrap;gap:.4em}',
     '.sl-gbox .sl-badge{font-size:1em;padding:.2em .75em;white-space:nowrap}',
@@ -81,10 +83,12 @@
     '.sl-full{position:absolute;inset:0;background:#000 center/contain no-repeat}',
     '.sl-play{position:absolute;left:50%;top:50%;width:220px;height:220px;margin:-110px 0 0 -110px;border-radius:50%;background:rgba(0,0,0,.55);',
     ' color:#fff;font-size:120px;line-height:220px;text-align:center}',
-    /* 한 화면에 여러 건 (2·4개) */
+    /* 한 화면에 여러 건 (2·3·4개) */
     '.sl-cell{position:absolute;display:flex;gap:4%;align-items:stretch;box-sizing:border-box;padding:2.2%;border-radius:22px;background:var(--cellbg);overflow:hidden}',
     '.sl-cimg{flex:0 0 36%;display:flex;align-items:center;justify-content:center}',
     '.sl-cimg img{max-width:100%;max-height:100%;border-radius:10px;box-shadow:0 8px 26px rgba(0,0,0,.3);background:#fff}',
+    '.sl-cell.tall{flex-direction:column;gap:3%}',
+    '.sl-cell.tall .sl-cimg{flex:0 0 52%;min-height:0}',
     '.sl-cb{flex:1;min-width:0;display:flex;flex-direction:column;gap:.45em;overflow:hidden}',
     '.sl-cb .sl-badge{align-self:flex-start;font-size:.62em;padding:.2em .8em}',
     '.sl-cb h2{margin:0;font-size:1.25em;line-height:1.2;font-weight:800;letter-spacing:-.5px}',
@@ -180,7 +184,8 @@
     if (it.dept) badges += '<span class="sl-badge dept">' + esc(it.dept) + '</span>';
     if (H.tag) badges = '';
     if (H.body) meta = '';
-    var lines = H.body ? [] : (it.lines || []).filter(Boolean).slice(0, 3).map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('');
+    var lines = H.body ? [] : (it.lines || []).filter(Boolean).slice(0, 6).map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('');
+    var many = (it.lines || []).filter(Boolean).length > 3;
     var qr = '', link = qrLink(it, th);
     if (link && root.QR && !H.qr) {
       try { qr = '<div class="sl-qr"><span>자세히 보기</span><div class="q">' + root.QR.svg(link, { ecl: 'M', margin: 1 }) + '</div></div>'; }
@@ -192,7 +197,7 @@
       '<div class="sl-panel">' +
         (badges ? '<div class="sl-badges">' + badges + '</div>' : '') +
         (H.title ? '' : '<h1 class="sl-title">' + esc(it.title || '제목 확인 필요') + '</h1>') +
-        (lines ? '<ul class="sl-lines">' + lines + '</ul>' : '') +
+        (lines ? '<ul class="sl-lines' + (many ? ' many' : '') + '">' + lines + '</ul>' : '') +
         (meta ? '<dl class="sl-meta">' + meta + '</dl>' : '') +
         '<div class="sl-foot"><div class="sl-brand">전남대학교 · CNU IPTV 도우미</div>' + qr + '</div>' +
       '</div>';
@@ -222,8 +227,9 @@
   function customTags(sl, th) {
     (th.tags || []).forEach(function (g) {
       var d = document.createElement('div'), h = 10.8 * g.h;
-      d.className = 'sl-ctag'; d.textContent = String(g.text).slice(0, 20);
-      d.style.cssText = 'left:' + 19.2 * g.x + 'px;top:' + 10.8 * g.y + 'px;width:' + 19.2 * g.w + 'px;height:' + h + 'px;font-size:' + Math.max(14, Math.min(72, h * 0.55)) + 'px';
+      var txt = String(g.text).slice(0, 6), w = 19.2 * g.w, fs = Math.min(72, h * 0.55, w / (Math.max(txt.length, 2) + 1.3));
+      d.className = 'sl-ctag'; d.textContent = txt;
+      d.style.cssText = 'left:' + 19.2 * g.x + 'px;top:' + 10.8 * g.y + 'px;width:' + w + 'px;height:' + h + 'px;padding:0 ' + fs * 0.5 + 'px;font-size:' + Math.max(10, fs) + 'px';
       sl.appendChild(d);
     });
   }
@@ -231,9 +237,9 @@
   /* 마감 D-day를 템플릿에서 정한 자리(%)에 */
   function placeDday(sl, it, th) {
     var t = dday(it, th), a = th.ddayArea; if (!t || !a) return;
-    var d = document.createElement('div'), h = 10.8 * a.h;
+    var d = document.createElement('div'), h = 10.8 * a.h, w = 19.2 * a.w, fs = Math.min(72, h * 0.55, w / (t.length * 0.62 + 1));
     d.className = 'sl-dbox'; d.textContent = t;
-    d.style.cssText = 'left:' + 19.2 * a.x + 'px;top:' + 10.8 * a.y + 'px;width:' + 19.2 * a.w + 'px;height:' + h + 'px;font-size:' + Math.max(14, Math.min(72, h * 0.55)) + 'px';
+    d.style.cssText = 'left:' + 19.2 * a.x + 'px;top:' + 10.8 * a.y + 'px;width:' + w + 'px;height:' + h + 'px;font-size:' + Math.max(10, fs) + 'px';
     sl.appendChild(d);
   }
   /* 담당자가 승인대기에서 정한 제목·내용 글자 크기(배율)·색 */
@@ -330,16 +336,16 @@
     var ar = th.area || { x: 5, y: 8, w: 90, h: 82 }, pa = th.posterArea;
     if (pa) { var x1 = Math.min(ar.x, pa.x), y1 = Math.min(ar.y, pa.y); ar = { x: x1, y: y1, w: Math.max(ar.x + ar.w, pa.x + pa.w) - x1, h: Math.max(ar.y + ar.h, pa.y + pa.h) - y1 }; }
     var X = 19.2 * ar.x, Y = 10.8 * ar.y, W = 19.2 * ar.w, H = 10.8 * ar.h, n = its.length, gap = 26;
-    var cols = n <= 1 ? 1 : (n === 2 && W < H * 1.3 ? 1 : 2), rows = Math.ceil(n / cols);
+    var cols = n <= 1 ? 1 : n === 2 ? (W < H * 1.3 ? 1 : 2) : n === 3 ? (W < H * 1.3 ? 1 : 3) : 2, rows = Math.ceil(n / cols);
     var cw = (W - gap * (cols - 1)) / cols, ch = (H - gap * (rows - 1)) / rows;
-    var fs = Math.max(18, Math.min(46, cw / 17, ch / 8.5)), qs = Math.min(ch * 0.36, cw * 0.2);
+    var tall = cw < ch * 1.15, fs = Math.max(18, Math.min(46, cw / (tall ? 13 : 17), ch / (tall ? 14 : 8.5))), qs = Math.min(ch * (tall ? 0.2 : 0.36), cw * (tall ? 0.3 : 0.2));
     var html = th.custom ? '<div class="sl-custom" style="background-image:url(\'' + esc(th.custom) + '\')"></div>' : '';
     its.forEach(function (it, i) {
       var H = th.hide, img = H.poster ? '' : imageUrl(it.image), link = H.qr ? '' : qrLink(it, th), q = '';
       if (link && root.QR) { try { q = '<div class="sl-cq" style="width:' + qs + 'px;height:' + qs + 'px">' + root.QR.svg(link, { ecl: 'M', margin: 1 }) + '</div>'; } catch (e) {} }
       var meta = H.body ? '' : [['기간', it.period], ['대상', it.target], ['장소', it.place]].filter(function (p) { return p[1]; })
                  .map(function (p) { return '<p><b>' + p[0] + '</b>' + esc(p[1]) + '</p>'; }).join('');
-      html += '<div class="sl-cell" style="left:' + (X + (i % cols) * (cw + gap)) + 'px;top:' + (Y + Math.floor(i / cols) * (ch + gap)) + 'px;width:' + cw + 'px;height:' + ch + 'px;font-size:' + fs + 'px">' +
+      html += '<div class="sl-cell' + (tall ? ' tall' : '') + '" style="left:' + (X + (i % cols) * (cw + gap)) + 'px;top:' + (Y + Math.floor(i / cols) * (ch + gap)) + 'px;width:' + cw + 'px;height:' + ch + 'px;font-size:' + fs + 'px">' +
         (img ? '<div class="sl-cimg"><img src="' + esc(img) + '" alt=""></div>' : '') +
         '<div class="sl-cb" style="padding-right:' + (q ? qs * 0.6 : 0) + 'px">' + ((dday(it, th) ? '<span class="sl-badge dday">' + dday(it, th) + '</span>' : '') + (it.badge && !H.tag ? '<span class="sl-badge">' + esc(it.badge) + '</span>' : '')) +
           '<h2' + (it.style && it.style.big ? ' style="color:var(--a)"' : '') + '>' + esc(it.title || '제목 확인 필요') + '</h2>' + meta + '</div>' + q + '</div>';
@@ -358,7 +364,7 @@
   }
 
   /* 템플릿의 '한 화면 홍보 수' (1, 2, 4, 'auto') */
-  function perSlide(t) { var p = theme(t).perSlide; return p === 'auto' ? 'auto' : (+p === 2 || +p === 4 ? +p : 1); }
+  function perSlide(t) { var p = theme(t).perSlide; return p === 'auto' ? 'auto' : (+p >= 2 && +p <= 4 ? +p : 1); }
 
   function render(item, box) {
     injectCss();

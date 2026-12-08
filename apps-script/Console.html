@@ -274,7 +274,7 @@
       <div class="tune-key" id="uKey" style="margin:8px 0"></div>
       <div class="tune-opt">
         <div><b>한 화면에 보여줄 홍보 수</b>
-          <div class="seg" id="uPer"><button data-v="1">1개</button><button data-v="2">2개</button><button data-v="4">4개</button></div>
+          <div class="seg" id="uPer"><button data-v="1">1개</button><button data-v="2">2개</button><button data-v="3">3개</button><button data-v="4">4개</button></div>
           <span class="hint" id="uPerHint" style="margin:0"></span></div>
         <div><b>태그</b> <span class="hint" style="margin:0">— 화면에 늘 붙일 글자 (최대 3개)</span>
           <div id="uTags"></div>
@@ -620,7 +620,7 @@ function editor(c, open) {
         '<b>송출시간</b><input type="number" data-k="seconds" min="0" max="600" value="' + esc(c.seconds) + '"><span>초' + (c.kind === '영상' ? ' (0 = 영상 끝까지)' : c.kind === '슬라이드' ? ' (한 장당)' : '') + '</span></div></div>' +
     '<div class="f">' +
       '<label>제목</label><input type="text" data-k="title" value="' + esc(c.title) + '">' +
-      '<label>핵심 내용 (줄마다 하나, 최대 3줄)</label><textarea data-k="lines">' + esc((c.lines || []).join('\n')) + '</textarea>' +
+      '<label>핵심 내용 (줄마다 하나, 최대 6줄)</label><textarea data-k="lines" rows="6">' + esc((c.lines || []).join('\n')) + '</textarea>' +
       '<label>기간 표시</label><input type="text" data-k="period" value="' + esc(c.period) + '">' +
       '<div class="row"><div><label>대상</label><input type="text" data-k="target" value="' + esc(c.target) + '"></div>' +
       '<div><label>장소</label><input type="text" data-k="place" value="' + esc(c.place) + '"></div></div>' +
@@ -637,7 +637,7 @@ function editor(c, open) {
     var f = {};
     el.querySelectorAll('[data-k]').forEach(function (i) { f[i.dataset.k] = i.value; });
     f.seconds = +f.seconds || 0;
-    f.lines = f.lines.split('\n').map(function (s) { return s.trim(); }).filter(String).slice(0, 3);
+    f.lines = f.lines.split('\n').map(function (s) { return s.trim(); }).filter(String).slice(0, 6);
     f.tvs = [].map.call(el.querySelectorAll('.tvs input[value]:checked'), function (i) { return i.value; }).join(',');
     f.style = {}; if (c.style && c.style.big) f.style.big = true; if (c.style && c.style.dday) f.style.dday = true;   // 추가 요청으로 AI가 정한 꾸밈은 유지
     el.querySelectorAll('[data-x]').forEach(function (i) {
@@ -833,7 +833,7 @@ function tuneRender(first) {
   if ($('uImg').checked) it.image = BASE + 'img/sample_poster.png'; else delete it.image;
   var n = first ? 1 : +TUNE.per || 1;
   if (n > 1) {
-    var g = []; for (var i = 0; i < n; i++) g.push(Object.assign({}, it, { id: 's' + i, title: i ? ['신입생 멘토링 참가자 모집', '기업 채용설명회 안내', '현장실습 신청 안내'][i - 1] : it.title, image: i % 2 ? '' : it.image }));
+    var g = []; for (var i = 0; i < n; i++) g.push(Object.assign({}, it, { id: 's' + i, title: i ? ['신입생 멘토링 참가자 모집', '기업 채용설명회 안내', '현장실습 신청 안내'][i - 1] : it.title, image: it.image }));
     it = { kind: '묶음', group: g, template: it.template };
   }
   $('uOv').style.display = n > 1 ? 'none' : '';
@@ -865,7 +865,7 @@ function tuneLoad() {
   $('uNameBox').style.visibility = t.builtin ? 'visible' : 'hidden';
   $('uName').value = t.builtin ? t.name + ' (조정)' : t.name;
   var d0 = tuneDef(t);
-  TUNE.per = d0.perSlide === 'auto' ? 4 : (+d0.perSlide === 2 || +d0.perSlide === 4 ? +d0.perSlide : 1);
+  TUNE.per = d0.perSlide === 'auto' ? 4 : (+d0.perSlide >= 2 && +d0.perSlide <= 4 ? +d0.perSlide : 1);
   TUNE.hide = Object.assign({}, d0.hide || {});
   TUNE.tags = (d0.tags || []).slice(0, 3).map(function (g) { return Object.assign({}, g); });
   TUNE.dday = !!d0.dday;
@@ -899,7 +899,7 @@ function tuneOpts() {
 function tuneTagList() {
   $('uTagAdd').style.display = TUNE.tags.length >= 3 ? 'none' : '';
   $('uTags').innerHTML = TUNE.tags.map(function (g, i) {
-    return '<div class="tune-tag"><b style="background:' + TAGC + '"></b><span>태그' + (i + 1) + '</span><input type="text" maxlength="20" placeholder="예: 모집중, #진로취업" value="' + esc(g.text) + '" data-i="' + i + '">' +
+    return '<div class="tune-tag"><b style="background:' + TAGC + '"></b><span>태그' + (i + 1) + '</span><input type="text" maxlength="6" placeholder="6글자까지 (예: #진로취업)" value="' + esc(g.text) + '" data-i="' + i + '">' +
       '<button class="danger" data-i="' + i + '">삭제</button></div>';
   }).join('');
   $('uTags').querySelectorAll('input').forEach(function (inp) {

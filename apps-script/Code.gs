@@ -269,10 +269,10 @@ function templateMap_() {
   return m;
 }
 
-/* 직접 넣은 태그(최대 3개, 글자 20자)와 끈 요소 정리 */
+/* 직접 넣은 태그(최대 3개, 글자 6자)와 끈 요소 정리 */
 function tagsJson_(a) {
   var l = (a || []).filter(function (g) { return g && String(g.text || '').trim() && +g.w > 0; }).slice(0, 3).map(function (g) {
-    return { text: String(g.text).trim().slice(0, 20), x: +g.x || 0, y: +g.y || 0, w: +g.w, h: +g.h || 6 };
+    return { text: String(g.text).trim().slice(0, 6), x: +g.x || 0, y: +g.y || 0, w: +g.w, h: +g.h || 6 };
   });
   return l.length ? JSON.stringify(l) : '';
 }
@@ -297,7 +297,7 @@ function toSlide_(c, tmap) {
     template: tmap && tmap[tp] ? tmap[tp] : (tp || APP.DEFAULT_TEMPLATE),
     kind: c['형식'] || '포스터', media: parseJson_(c['미디어']) || null,
     id: c.ID, badge: c['분류'], dept: c['부서'], title: c['제목'],
-    lines: [c['핵심1'], c['핵심2'], c['핵심3']].filter(String),
+    lines: [c['핵심1'], c['핵심2']].concat(String(c['핵심3'] || '').split('\n')).filter(String).slice(0, 6),   // 4~6줄은 핵심3 칸에 줄바꿈으로
     period: c['기간표시'], target: c['대상'], place: c['장소'], apply: c['신청'],
     url: c['원문주소'], qr: c['QR주소'] || '', style: parseJson_(c['꾸밈']) || {}, image: c['이미지'], start: c['송출시작'], end: c['송출종료'],
     seconds: c['표시초'] === '' || c['표시초'] == null ? 15 : +c['표시초']
@@ -615,7 +615,7 @@ function fieldsToRow_(f) {
   var o = {};
   Object.keys(map).forEach(function (k) { if (f[k] != null) o[map[k]] = f[k]; });
   if (f.style) o['꾸밈'] = JSON.stringify(f.style);
-  if (f.lines) { o['핵심1'] = f.lines[0] || ''; o['핵심2'] = f.lines[1] || ''; o['핵심3'] = f.lines[2] || ''; }
+  if (f.lines) { o['핵심1'] = f.lines[0] || ''; o['핵심2'] = f.lines[1] || ''; o['핵심3'] = f.lines.slice(2, 6).join('\n'); }
   return o;
 }
 
