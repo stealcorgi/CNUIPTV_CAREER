@@ -247,7 +247,12 @@
   /* 담당자가 승인대기에서 정한 제목·내용 글자 크기(배율)·색 */
   function applyText(sl, st) {
     st = st || {};
-    function scale(el, k) { if (k && k !== 1 && el) el.style.fontSize = parseFloat(getComputedStyle(el).fontSize) * k + 'px'; }
+    function scale(el, k) {
+      if (!k || k === 1 || !el) return;
+      var fs = parseFloat(getComputedStyle(el).fontSize);
+      if (el.closest('.sl-cell')) el.style.fontSize = fs / parseFloat(getComputedStyle(el.parentNode).fontSize) * k + 'em';   // 칸 글씨 자동 맞춤이 따라오게
+      else el.style.fontSize = fs * k + 'px';
+    }
     var ts = +st.ts || 1, bs = +st.bs || 1;
     [].forEach.call(sl.querySelectorAll('.sl-title, .sl-cb h2'), function (t) { scale(t, ts); if (st.tc) t.style.color = st.tc; });
     [].forEach.call(sl.querySelectorAll('.sl-lines li, .sl-meta dt, .sl-meta dd, .sl-cb p'), function (e) { scale(e, bs); });
@@ -278,6 +283,7 @@
     if (!hasImg) k = Math.max(.55, Math.min(1.25, a.w / 1100, a.h / bh));
     panel.style.cssText = 'left:' + a.x + 'px;top:' + a.y + 'px;right:auto;bottom:auto;width:' + (a.w / k) + 'px;height:' + (a.h / k) +
                           'px;box-sizing:border-box;transform:scale(' + k + ');transform-origin:0 0' + (th.qrArea || th.hide.qr ? ';padding-bottom:0' : '');
+    panel.__fit = { a: a, pad: !(th.qrArea || th.hide.qr), k: k };
     if (poster) {
       var p = th.posterArea ? px(th.posterArea) : null;
       if (!p) {                                   // 포스터 자리를 안 정했으면 글자 칸 반대쪽 빈 곳
@@ -287,6 +293,48 @@
       if (p.w < 200) poster.style.display = 'none';
       else poster.style.cssText = 'left:' + p.x + 'px;top:' + p.y + 'px;width:' + p.w + 'px;height:' + p.h + 'px;bottom:auto';
     }
+  }
+
+  /* 글 양에 맞춰 글씨 자동 맞춤: 칸에서 넘치면 줄이고, 남으면 조금 키운다 (칸 자리·크기는 세부조정 값 그대로) */
+  function fits(el) { return el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1; }
+  function best(lo, hi, ok) {                    // ok(v)가 참인 가장 큰 v (lo는 항상 쓴다)
+    if (ok(hi)) return hi;
+    for (var i = 0; i < 9; i++) { var m = (lo + hi) / 2; if (ok(m)) lo = m; else hi = m; }
+    return lo;
+  }
+  function autoFit(sl) {
+    if (!sl.isConnected) return;
+    var panel = sl.querySelector('.sl-panel'), f = panel && panel.__fit;
+    if (f && panel.offsetHeight) {
+      var a = f.a;
+      var set = function (k) { panel.style.width = a.w / k + 'px'; panel.style.height = a.h / k + 'px'; panel.style.transform = 'scale(' + k + ')'; };
+      var hi = Math.min(1.35, Math.max(f.k, 0.3) * 1.6), MIN = Math.min(0.62, hi), k = best(MIN, hi, function (k) { set(k); return fits(panel); });
+      set(k);
+      // TV에서 읽을 수 있는 크기(MIN)로도 넘치면 덜 중요한 것부터 뺀다: 신청 → 장소 → 대상 → 핵심 줄(3줄까지)
+      var drop = function () {
+        var dl = panel.querySelector('.sl-meta');
+        if (dl) {
+          var dts = dl.querySelectorAll('dt');
+          for (var i = dts.length - 1; i >= 0; i--) if (dts[i].textContent !== '기간') { dts[i].nextElementSibling.remove(); dts[i].remove(); return true; }
+        }
+        var li = panel.querySelectorAll('.sl-lines li');
+        if (li.length > 3) { li[li.length - 1].remove(); return true; }
+        return false;
+      };
+      while (!fits(panel) && drop()) {}
+      if (!fits(panel)) { k = best(0.3, MIN, function (k) { set(k); return fits(panel); }); set(k); }
+    }
+    var tb = sl.querySelector('.sl-tbox'), t = tb && tb.querySelector('.sl-title');
+    if (t && tb.offsetHeight) {
+      var base = parseFloat(t.dataset.fs || t.style.fontSize) || 64; t.dataset.fs = base;
+      var fs = best(18, base * 1.15, function (v) { t.style.fontSize = v + 'px'; return fits(tb); });
+      t.style.fontSize = fs + 'px';
+    }
+    [].forEach.call(sl.querySelectorAll('.sl-cell'), function (c) {
+      var cb = c.querySelector('.sl-cb'); if (!cb || !c.offsetHeight) return;
+      var b0 = parseFloat(c.dataset.fs || c.style.fontSize) || 30; c.dataset.fs = b0;
+      c.style.fontSize = best(12, b0, function (v) { c.style.fontSize = v + 'px'; return fits(cb); }) + 'px';
+    });
   }
 
   function fit(box, sl) {
@@ -359,7 +407,8 @@
     customTags(sl, th);
     box.appendChild(sl); fit(box, sl);
     [].forEach.call(sl.querySelectorAll('.sl-cell'), function (cell, i) { applyText(cell, its[i] && its[i].style); });
-    if (!box.__slResize) { box.__slResize = true; root.addEventListener('resize', function () { var s = box.querySelector('.sl'); if (s) fit(box, s); }); }
+    autoFit(sl);
+    if (!box.__slResize) { box.__slResize = true; root.addEventListener('resize', function () { var s = box.querySelector('.sl'); if (s) { autoFit(s); fit(box, s); } }); }
     var imgs = [].slice.call(sl.querySelectorAll('img'));
     return Promise.all(imgs.map(function (im) { return new Promise(function (ok) { if (im.complete) return ok(); im.onload = im.onerror = function () { ok(); }; setTimeout(ok, 15000); }); }))
       .then(function () { return true; });
@@ -389,10 +438,12 @@
     customTags(sl, th);
     placeDday(sl, item, th);
     applyText(sl, item.style);
+    autoFit(sl);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { autoFit(sl); });
     fit(box, sl);
     if (!box.__slResize) {
       box.__slResize = true;
-      root.addEventListener('resize', function () { var s = box.querySelector('.sl'); if (s) fit(box, s); });
+      root.addEventListener('resize', function () { var s = box.querySelector('.sl'); if (s) { autoFit(s); fit(box, s); } });
     }
     var img = sl.querySelector('.sl-poster img');
     if (!img) return Promise.resolve(true);
