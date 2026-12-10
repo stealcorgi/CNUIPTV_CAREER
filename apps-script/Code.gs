@@ -204,6 +204,7 @@ function addDays_(ymd, n) {
 function doGet(e) {
   var a = (e && e.parameter && e.parameter.action) || '';
   if (a === 'playlist') return json_(playlist_(e.parameter.tv, e.parameter.v));
+  if (a === 'video') return json_(videoPart_(e.parameter.id, e.parameter.n));          // TV가 올린 영상을 나눠 받는다
   if (a === 'approve') return approvePage_(e.parameter.id);
   var t = HtmlService.createTemplateFromFile('Console');
   t.playerBase = prop_('PLAYER_BASE', 'https://stealcorgi.github.io/CNUIPTV_CAREER/');

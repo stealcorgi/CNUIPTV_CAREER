@@ -221,7 +221,7 @@ def process(ctx, page, s, dry=False):
             if old:
                 mode += f", 기간 밖 {old}개 제외"
 
-    made = 0
+    made, failed = 0, []
     for it in posts:
         it.update({"board": s.get("name", ""), "dept": s.get("dept") or "진로취업", "tvs": s.get("tvs") or "", "open": bool(s.get("open"))})
         if dry:
@@ -230,12 +230,14 @@ def process(ctx, page, s, dry=False):
         try:
             res = api_post({"items": [it]})
             made += res.get("created", 0)
+            failed += res.get("failed") or []              # 서버가 AI 분석에 실패한 글
         except Exception as e:  # noqa: BLE001
             log(f"  보내기 실패 [{it['title'][:20]}]: {first_line(e)}")
-            marked = [m for m in marked if m != it["url"]]     # 다음에 다시 시도
+            failed.append(it["url"])
+    marked = [m for m in marked if m not in failed]        # 다음에 다시 시도 (서버가 3번까지 셈)
     result = f"{mode} → 새 글 {len(posts)}건, 초안 {made}건"
     if not dry:
-        api_post({"action": "done", "id": s["id"], "seen": marked, "result": result})
+        api_post({"action": "done", "id": s["id"], "seen": marked, "failed": failed, "result": result})
     return result
 
 

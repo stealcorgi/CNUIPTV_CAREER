@@ -105,15 +105,24 @@ function gemini_(parts, opt) {
     if (code === 200) {
       var d = JSON.parse(res.getContentText());
       var cand = d.candidates && d.candidates[0], ps = (cand && cand.content && cand.content.parts) || [];
-      var usage = d.usageMetadata || {};
-      return { parts: ps, text: ps.map(function (p) { return p.text || ''; }).join(''),
-               tokens: usage.totalTokenCount || 0, ms: Date.now() - t0, model: model };
+      var usage = d.usageMetadata || {}, text = ps.map(function (p) { return p.text || ''; }).join('');
+      var out = { parts: ps, text: text, tokens: usage.totalTokenCount || 0, ms: Date.now() - t0, model: model };
+      if (opt.schema) out.json = geminiJson_(text, (cand && cand.finishReason) || (d.promptFeedback && d.promptFeedback.blockReason) || '');
+      return out;
     }
     last = code + ' ' + res.getContentText().slice(0, 300);
     if (code !== 429 && code < 500) break;
     Utilities.sleep(2000 * (attempt + 1));
   }
   throw new Error('Gemini 오류: ' + last);
+}
+
+/* 답이 끝까지 온 JSON 인지 확인: 안전 필터·길이 초과로 비거나 잘린 답은 쓰지 않고 이유를 알려 준다 */
+function geminiJson_(text, why) {
+  if (why && why !== 'STOP') throw new Error(why === 'MAX_TOKENS' ? 'AI 답이 너무 길어 중간에 잘렸어요. 내용을 줄여 다시 해 주세요.'
+    : /SAFETY|BLOCK|PROHIBITED|SPII|RECITATION/.test(why) ? 'AI 안전 기준에 걸려 이 내용을 읽지 못했어요. (' + why + ')' : 'AI가 답을 끝내지 못했어요. 잠시 뒤 다시 해 주세요. (' + why + ')');
+  if (!String(text).trim()) throw new Error('AI가 빈 답을 보냈어요. 잠시 뒤 다시 해 주세요.');
+  try { return JSON.parse(text); } catch (e) { throw new Error('AI 답을 읽지 못했어요. 잠시 뒤 다시 해 주세요.'); }
 }
 
 /* 키 확인·사용 가능한 모델 이름 확인용 (편집기에서 실행) */
@@ -161,7 +170,7 @@ function analyze_(input) {
   // 2) 판단·추출 (Gemini)
   var sys = EXTRACT_PROMPT.replace('{{TODAY}}', today_()).replace('{{SOURCE}}', input.source || '');
   var r = gemini_(parts, { system: sys, schema: EXTRACT_SCHEMA });
-  var ai = JSON.parse(r.text);
+  var ai = r.json;
   step('판단·추출', (ai.suitable ? '적합' : '부적합') + ' — ' + ai.reason);
 
   // 3) 규칙 검사 (코드로: AI 답을 그대로 믿지 않는다)
@@ -259,9 +268,9 @@ function apiUpload(code, payload) {
   if (yt) return addVideo_(u, { youtube: yt[1] }, url, payload.text);
   if (/\.(mp4|webm)(\?|$)/i.test(url)) return addVideo_(u, { video: url }, url, payload.text);
   var vf = (payload.files || []).filter(function (f) { return /^video\//.test(f.mime) || /\.(mp4|webm)$/i.test(f.name); })[0];
-  if (vf) {                                         // 영상 파일: 드라이브에 올려 TV가 바로 재생
+  if (vf) {                                         // 영상 파일: 드라이브에 두고 TV가 videoPart_ 로 받아 재생 (드라이브 주소는 다른 사이트의 <video> 에서 막힌다)
     var vid = savePoster_(Utilities.newBlob(Utilities.base64Decode(vf.data), vf.mime, vf.name), vf.name);
-    return addVideo_(u, { video: 'https://drive.google.com/uc?export=download&id=' + vid, file: vid }, '', payload.text || vf.name.replace(/\.\w+$/, ''));
+    return addVideo_(u, { file: vid }, '', payload.text || vf.name.replace(/\.\w+$/, ''));
   }
   var gs = url.match(/docs\.google\.com\/presentation\/d\/([\w-]+)/);
   var ppt = (payload.files || []).filter(function (f) { return /\.(pptx?|ppsx?)$/i.test(f.name) || /presentation|powerpoint/i.test(f.mime); })[0];
@@ -311,15 +320,22 @@ function readLink_(url) {
     if (srcs.indexOf(src) < 0) srcs.push(src);
   }
   var images = [], imageUrls = [];
-  srcs.forEach(function (src) {
-    if (images.length >= 3) return;
-    try {
-      var abs = URL_(src, url), ir = UrlFetchApp.fetch(abs, { muteHttpExceptions: true });
+  var abs = srcs.filter(function (x) { return !/^data:/i.test(x); }).map(function (x) { return URL_(x, url); });
+  for (var i = 0; i < abs.length && images.length < 3; i += 4) {            // 4장씩 한꺼번에 받는다
+    var four = abs.slice(i, i + 4);
+    fetchEach_(four).forEach(function (ir, k) {
+      if (!ir || images.length >= 3 || ir.getResponseCode() !== 200) return;
       var b = ir.getBlob();
-      if (ir.getResponseCode() === 200 && /^image\//.test(b.getContentType()) && b.getBytes().length > 15000) { images.push(b); imageUrls.push(abs); }
-    } catch (e) {}
-  });
+      if (/^image\//.test(b.getContentType()) && b.getBytes().length > 15000) { images.push(b); imageUrls.push(four[k]); }
+    });
+  }
   return { title: title.trim(), text: text.slice(0, 12000), images: images, imageUrls: imageUrls };
+}
+
+/* 여러 주소를 동시에 받는다. 하나라도 열 수 없는 주소면 fetchAll 전체가 실패하므로 그때는 하나씩 (실패한 것은 null) */
+function fetchEach_(urls) {
+  try { return UrlFetchApp.fetchAll(urls.map(function (u) { return { url: u, muteHttpExceptions: true }; })); }
+  catch (e) { return urls.map(function (u) { try { return UrlFetchApp.fetch(u, { muteHttpExceptions: true }); } catch (x) { return null; } }); }
 }
 
 function URL_(rel, base) {          // Apps Script 에는 URL 클래스가 없어서 간단히 절대주소로
@@ -359,7 +375,7 @@ function checkMail() {
 /* ================= 입력 경로 ③ 포털 수집기 ================= */
 
 function ingestBatch_(items) {
-  var seen = {}, made = [], skipped = 0;
+  var seen = {}, made = [], skipped = 0, failed = [];
   readAll_('content').forEach(function (c) { if (c['원문키']) seen[c['원문키']] = 1; });
   var depts = {};
   readAll_('dept').forEach(function (d) { depts[d['부서']] = d; });
@@ -378,19 +394,40 @@ function ingestBatch_(items) {
                             sourceId: sr.ID || '', auto: sr['자동송출'] === 'Y', url: it.url, title: it.title, body: (it.posted ? '[게시일] ' + it.posted + '\n' : '') + (it.body || ''),
                             files: files, tvs: it.tvs || d['기본TV'] || '', template: d['기본템플릿'] || '', openOnly: !!it.open });
       made.push(card);
-    } catch (e) { log_('수집', '', key + ' 오류: ' + e, '', '', '실패'); }
+    } catch (e) { failed.push(key); log_('수집', '', key + ' 오류: ' + e, '', '', '실패'); }
   });
   var waits = made.filter(function (c) { return c.status === APP.STATUS.WAIT; });
-  if (waits.length) sendApprovalMail_(waits, made.length - waits.length);
+  if (waits.length) sendApprovalMail_(made);
   log_('수집', '', '새 글 ' + made.length + '건(승인대기 ' + waits.length + '), 이미 본 글 ' + skipped + '건', '', '', '정상');
-  return { ok: true, created: made.length, waiting: waits.length, duplicate: skipped };
+  return { ok: true, created: made.length, waiting: waits.length, duplicate: skipped, failed: failed };
 }
 
-function sendApprovalMail_(cards, skippedCount) {
+/* 승인 요청 메일: 부서별로 나눠 그 부서 담당메일로. 담당메일이 없거나 시연용이면 관리자에게 */
+function sendApprovalMail_(made) {
+  var admin = Session.getEffectiveUser().getEmail(), to = {}, by = {};
+  readAll_('dept').forEach(function (d) {
+    var m = String(d['담당메일'] || '').trim();
+    if (d['부서'] !== '시연용' && /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(m)) to[d['부서']] = m;
+  });
+  made.forEach(function (c) {
+    var m = to[c.dept] || admin, g = by[m] || (by[m] = { waits: [], skipped: 0 });
+    if (c.status === APP.STATUS.WAIT) g.waits.push(c); else if (c.status === APP.STATUS.SKIP) g.skipped++;
+  });
+  Object.keys(by).forEach(function (m) {
+    if (!by[m].waits.length) return;
+    try { approvalMail_(m, by[m].waits, by[m].skipped); }
+    catch (e) {
+      log_('승인 메일', '', '보내기 실패: ' + e, '', '', '실패');
+      if (m !== admin) try { approvalMail_(admin, by[m].waits, by[m].skipped); } catch (x) {}
+    }
+  });
+}
+
+function approvalMail_(to, cards, skippedCount) {
   var url = ScriptApp.getService().getUrl();
   var html = '<div style="font-family:Malgun Gothic,sans-serif">' +
     '<h2 style="margin:0 0 8px">CNU IPTV 도우미: 새 초안 ' + cards.length + '건</h2>' +
-    '<p style="color:#555">포털에서 새 글을 찾아 TV용 초안을 만들었습니다. 확인 후 승인해 주세요.' +
+    '<p style="color:#555">게시판에서 새 글을 찾아 TV용 초안을 만들었습니다. 확인 후 승인해 주세요.' +
     (skippedCount ? ' (TV에 맞지 않아 제외한 글 ' + skippedCount + '건은 콘솔에서 볼 수 있습니다)' : '') + '</p>' +
     cards.map(function (c) {
       return '<div style="border:1px solid #dde;border-radius:10px;padding:12px 14px;margin:10px 0">' +
@@ -400,7 +437,7 @@ function sendApprovalMail_(cards, skippedCount) {
         '<a href="' + url + '?action=approve&id=' + c.id + '" style="display:inline-block;margin-top:8px;padding:8px 16px;' +
         'background:#1d4ed8;color:#fff;border-radius:6px;text-decoration:none">확인하고 승인하기</a></div>';
     }).join('') + '</div>';
-  MailApp.sendEmail({ to: Session.getEffectiveUser().getEmail(), subject: '[CNU IPTV 도우미] 승인할 초안 ' + cards.length + '건', htmlBody: html });
+  MailApp.sendEmail({ to: to, subject: '[CNU IPTV 도우미] 승인할 초안 ' + cards.length + '건', htmlBody: html });
 }
 
 function esc_(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -414,7 +451,7 @@ function apiCommand(code, sentence) {
   var contents = readAll_('content').filter(function (c) {
     return visible_(u, c) && [APP.STATUS.WAIT, APP.STATUS.LIVE, APP.STATUS.STOP].indexOf(c['상태']) >= 0;
   }).slice(-30).map(function (c) { return c.ID + ' | ' + c['상태'] + ' | ' + c['제목'] + ' | ' + c['송출종료']; }).join('\n');
-  var dow = ['일', '월', '화', '수', '목', '금', '토'][new Date().getDay()] + '요일';
+  var dow = ['월', '화', '수', '목', '금', '토', '일'][+Utilities.formatDate(new Date(), 'Asia/Seoul', 'u') - 1] + '요일';
   var sys = COMMAND_PROMPT.replace('{{TODAY}}', today_()).replace('{{DOW}}', dow)
                           .replace('{{TVS}}', tvs).replace('{{CONTENTS}}', contents || '(없음)');
   var r = gemini_([{ text: sentence }], { system: sys, tools: COMMAND_TOOLS });
@@ -425,15 +462,31 @@ function apiCommand(code, sentence) {
   return describeCall_(u, call);
 }
 
+function realDate_(v) {
+  var m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return !!m && new Date(Date.UTC(+m[1], m[2] - 1, +m[3])).toISOString().slice(0, 10) === v;
+}
+/* 명령 값 검사: 확인 카드를 만들 때와 실행 직전에 똑같이 한 번씩 (화면에서 넘어온 값을 그대로 믿지 않는다). 문제가 있으면 안내 문장, 없으면 '' */
+function checkCall_(u, call, c) {
+  var a = call.args || {}, sch = call.name === 'schedule_content', ext = call.name === 'extend_content';
+  if ((sch || ext || call.name === 'stop_content') && (!c || !visible_(u, c))) return '그 콘텐츠를 찾지 못했어요. 제목을 조금 더 정확히 말해 주세요.';
+  if (a.tv_codes != null && !Array.isArray(a.tv_codes) || sch && !(a.tv_codes || []).length) return '어느 TV에 송출할지 알려 주세요.';
+  var ok = a.tv_codes && a.tv_codes.length ? tvsFor_(u).map(function (t) { return t.code; }) : [];
+  var bad = (a.tv_codes || []).filter(function (x) { return ok.indexOf(x) < 0; });
+  if (bad.length) return '등록되지 않았거나 권한이 없는 TV예요: ' + bad.join(', ');
+  if (sch || ext) {
+    if (!realDate_(a.end_date) || (sch && a.start_date && !realDate_(a.start_date))) return '날짜를 정확히 알려 주세요. (예: 2026-12-31)';
+    if (a.end_date < today_()) return '종료일(' + a.end_date + ')이 이미 지났어요.';
+    if (a.end_date < String((sch ? a.start_date : c['송출시작']) || '')) return '종료일이 시작일보다 빨라요.';
+  }
+  return '';
+}
+
 /* 확인 카드: 사람이 읽을 수 있는 문장 + 실행에 필요한 값 */
 function describeCall_(u, call) {
   var a = call.args || {}, c = a.content_id ? findContent_(a.content_id) : null;
-  if (a.content_id && (!c || !visible_(u, c))) return { kind: 'ask', text: '그 콘텐츠를 찾지 못했어요. 제목을 조금 더 정확히 말해 주세요.' };
-  if (a.tv_codes) {
-    var ok = tvsFor_(u).map(function (t) { return t.code; });
-    var bad = a.tv_codes.filter(function (x) { return ok.indexOf(x) < 0; });
-    if (bad.length) return { kind: 'ask', text: '등록되지 않은 TV예요: ' + bad.join(', ') };
-  }
+  var no = checkCall_(u, call, c);
+  if (no) return { kind: 'ask', text: no };
   switch (call.name) {
     case 'schedule_content':
       return { kind: 'confirm', call: call, text: '「' + c['제목'] + '」을(를) ' + a.tv_codes.join(', ') + ' TV에 ' +
@@ -463,13 +516,18 @@ function apiState_(u) {
 
 /* 2단계: 사람이 [확인]을 누르면 실행 */
 function apiRunCommand(code, call) {
-  if (call.name === 'watch_board') {
-    var g = call.args;
+  call = call || {};
+  if (call.name === 'watch_board') {                // 게시판 읽기(AI)는 오래 걸려 잠그지 않는다
+    var g = call.args || {}, no = checkCall_(auth_(code), call, null);
+    if (no) throw new Error(no);
     var w = apiWatch(code, g.url, g.name, (g.tv_codes || []).join(','), { time: g.check_time, days: g.every_day ? '매일' : '평일', recent: g.recent_days });
     return { watch: w, state: apiState(code) };
   }
-  var u = auth_(code), a = call.args || {}, c = findContent_(a.content_id);
-  if (!c || !visible_(u, c)) throw new Error('콘텐츠를 찾을 수 없습니다');
+  return locked_(function () { return runCommand_(code, call); });
+}
+function runCommand_(code, call) {
+  var u = auth_(code), a = call.args || {}, c = a.content_id ? findContent_(a.content_id) : null, no = checkCall_(u, call, c);
+  if (no) throw new Error(no);
   if (call.name === 'schedule_content') {
     untrashFiles_(c);
     update_('content', c._row, { '상태': APP.STATUS.LIVE, 'TV': a.tv_codes.join(','), '송출시작': a.start_date || today_(),
@@ -504,6 +562,16 @@ var LIST_SCHEMA = {
 
 function isLoginUrl_(url) { return /capd\.jnu\.ac\.kr|portal\.jnu\.ac\.kr|sso\.jnu\.ac\.kr/i.test(url); }
 
+/* 실패한 글은 '본 글'로 치지 않고 다음 확인 때 다시 읽는다. 3번 실패하면 포기(본 글로). 횟수는 본글목록에 '#1 주소' 로 적는다 */
+function retryLater_(seen, url) {
+  var n = 1;
+  for (var i = seen.length - 1; i >= 0; i--) {
+    var m = String(seen[i]).match(/^#(\d) ([\s\S]*)$/);
+    if (m && m[2] === url) { n = +m[1] + 1; seen.splice(i, 1); }
+  }
+  seen.push(n >= 3 ? url : '#' + n + ' ' + url);
+  return n < 3;                                     // 다시 해 볼 것인가
+}
 function parseSeen_(v) { try { var a = JSON.parse(v || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
 
 /* 게시판 목록 페이지 → [{title, url, date}] (최신순, 최대 40개) */
@@ -531,7 +599,7 @@ function pickPosts_(url, rows) {
   if (!rows.length) return [];
   var listText = rows.map(function (r, i) { return i + ' | ' + String(r.text || '').slice(0, 160); }).join('\n');
   var r = gemini_([{ text: listText }], { system: LIST_PROMPT.replace('{{TODAY}}', today_()), schema: LIST_SCHEMA });
-  var out = (JSON.parse(r.text).posts || []).filter(function (p) { return rows[p.n]; }).map(function (p) {
+  var out = (r.json.posts || []).filter(function (p) { return rows[p.n]; }).map(function (p) {
     return { n: p.n, title: p.title, date: /^\d{4}-\d{2}-\d{2}$/.test(p.date) ? p.date : '' };
   });
   log_('목록 읽기', '', url + ' → 게시글 ' + out.length + '개 (후보 줄 ' + rows.length + '개)', r.ms, r.tokens, '정상');
@@ -577,17 +645,19 @@ function isDue_(s, now) {
   return hm >= o.time && !(last.slice(0, 10) === today_() && last.slice(11, 16) >= o.time);
 }
 
-/* 수집기: 한 게시판 확인 끝 { id, seen:[원문키], result, fail } */
+/* 수집기: 한 게시판 확인 끝 { id, seen:[원문키], failed:[다시 읽을 원문키], result, fail } */
 function sourceDone_(b) {
   var hit = null;
   readAll_('source').forEach(function (s) { if (s.ID === b.id) hit = s; });
   if (!hit) return { error: '수집원 없음: ' + b.id };
-  var seen = parseSeen_(hit['본글목록']).concat(b.seen || []).filter(function (x, i, a) { return a.indexOf(x) === i; }).slice(-300);
+  var seen = parseSeen_(hit['본글목록']).concat(b.seen || []).filter(function (x, i, a) { return a.indexOf(x) === i; });
+  var again = (b.failed || []).filter(function (k) { return retryLater_(seen, k); }).length;
+  seen = seen.slice(-300);
   var ch = { '본글목록': JSON.stringify(seen), '마지막확인': now_(), '마지막결과': String(b.result || '').slice(0, 120) };
   if (b.fail) {
     var fails = (+hit['연속실패'] || 0) + 1; ch['연속실패'] = fails;
     if (fails === 3) notifyAdmin_('포털 게시판 확인 실패 3회', hit['이름'] + ' (' + hit['주소'] + ')\n' + b.result);
-  } else { ch['연속실패'] = 0; if (hit['상태'] === '1회') ch['상태'] = '완료'; }
+  } else { ch['연속실패'] = 0; if (hit['상태'] === '1회' && !again) ch['상태'] = '완료'; }
   update_('source', hit._row, ch);
   return { ok: true };
 }
@@ -726,22 +796,22 @@ function watchBoards() {
     var seen = parseSeen_(s['본글목록']);
     try {
       var posts = listPosts_(s['주소']), fresh = posts.filter(function (p) { return seen.indexOf(p.url) < 0 && !keys[p.url]; });
-      var since = addDays_(today, -o.span), n = 0, left = 0;
+      var since = addDays_(today, -o.span), n = 0, left = 0, bad = 0;
       fresh.forEach(function (p) {
         if (p.date && p.date < since) { seen.push(p.url); return; }        // 기간 밖 글은 홍보하지 않음
         if (budget <= 0 || Date.now() - t0 > 270000) { left++; return; }  // 다 못 하면 다음에 이어서
-        budget--; seen.push(p.url);
+        budget--;
         try {
           var page = readLink_(p.url);
-          if (page.error) return;
+          if (page.error) throw new Error(page.error);
           var d = depts[s['부서']] || {};
           made.push(analyze_({ source: '게시판 ' + s['이름'], dept: s['부서'], url: p.url, key: p.url, title: p.title,
                                body: page.text, files: page.images || [], imageUrls: page.imageUrls || [], sourceId: s.ID, auto: s['자동송출'] === 'Y', tvs: s['TV'], template: d['기본템플릿'] || '', openOnly: o.mode === 'open' }));
-          keys[p.url] = 1; n++;
-        } catch (e) { log_('게시판 확인', '', p.url + ' 오류: ' + e, '', '', '실패'); }
+          keys[p.url] = 1; n++; seen.push(p.url);
+        } catch (e) { bad++; retryLater_(seen, p.url); log_('게시판 확인', '', p.url + ' 오류: ' + e, '', '', '실패'); }
       });
       update_('source', s._row, { '본글목록': JSON.stringify(seen.slice(-300)), '마지막확인': now_(),
-                                  '마지막결과': '새 글 ' + fresh.length + '건, 초안 ' + n + '건' + (left ? ', 다음에 ' + left + '건' : ''), '연속실패': 0 });
+                                  '마지막결과': '새 글 ' + fresh.length + '건, 초안 ' + n + '건' + (bad ? ', 읽기 실패 ' + bad + '건' : '') + (left ? ', 다음에 ' + left + '건' : ''), '연속실패': 0 });
     } catch (e) {
       var fails = (+s['연속실패'] || 0) + 1;
       update_('source', s._row, { '마지막확인': now_(), '마지막결과': '실패: ' + String(e.message || e).slice(0, 80), '연속실패': fails });
@@ -749,7 +819,7 @@ function watchBoards() {
     }
   });
   var waits = made.filter(function (c) { return c.status === APP.STATUS.WAIT; });
-  if (waits.length) sendApprovalMail_(waits, made.length - waits.length);
+  if (waits.length) sendApprovalMail_(made);
   if (made.length) log_('게시판 확인', '', '초안 ' + made.length + '건 (승인대기 ' + waits.length + ')', '', '', '정상');
 }
 
@@ -793,7 +863,7 @@ function apiReadTemplate(code, file) {
   var t0 = Date.now();
   var r = gemini_([{ inlineData: { mimeType: img.getContentType(), data: Utilities.base64Encode(img.getBytes()) } }, { text: '이 템플릿을 분석해 줘.' }],
                   { system: TEMPLATE_PROMPT, schema: TEMPLATE_SCHEMA });
-  var a = JSON.parse(r.text);
+  var a = r.json;
   function box(b) {
     if (!b || !(b.w > 0)) return null;
     var x = clamp_(b.x, 0, 95), y = clamp_(b.y, 0, 95);
@@ -803,10 +873,11 @@ function apiReadTemplate(code, file) {
   var out = { name: String(a.name || '내 템플릿').slice(0, 20), kind: a.kind, base: a.base === 'light' ? 'light' : 'navy',
               color: hex(a.text_color, a.base === 'light' ? '#14213d' : '#ffffff'), accent: hex(a.accent, '#ffd54a'),
               bgColor: a.kind === 'sample' ? hex(a.bg_color, '') : '', area: box(a.text_area), posterArea: box(a.poster_area),
-              layout: 'custom', reason: a.reason || '', bgId: '',
+              layout: 'custom', reason: a.reason || '', file: null,
               titleArea: box(a.title_area), titleColor: hex(a.title_color, '') };
   if (!out.area) out.area = { x: 53, y: 6, w: 44, h: 88 };
-  if (a.kind === 'frame') out.bgId = savePoster_(img, '템플릿_' + out.name);
+  // 배경은 [저장]을 누를 때만 드라이브에 둔다(apiSaveTemplate). 그림 파일은 화면이 이미 갖고 있고, PDF·PPT 는 첫 장 그림을 돌려준다
+  if (a.kind === 'frame' && img !== blob) out.file = { name: 'template.png', mime: img.getContentType(), data: Utilities.base64Encode(img.getBytes()) };
   log_('템플릿 읽기', '', u.name + ' ' + file.name + ' → ' + a.kind + ' / 글자칸 ' + JSON.stringify(out.area), Date.now() - t0, r.tokens, '완료');
   return out;
 }
@@ -857,8 +928,24 @@ function addSlides_(u, blob, slidesId, text) {
   update_('content', c._row, { '형식': '슬라이드', '미디어': JSON.stringify({ slides: ids }), '이미지': ids[0], '표시초': 10, '상태': st,
                                '분류': c['분류'] || 'PPT' });
   log_('PPT 변환', card.id, ids.length + '장 → 그림 저장', Date.now() - t0, '', st);
-  card = toCard_(findContent_(card.id)); card.steps = (card.steps || []).concat([{ name: 'PPT 변환', msg: ids.length + '장을 TV 화면용 그림으로', ms: Date.now() - t0 }]);
+  var steps = card.steps || [];
+  card = toCard_(findContent_(card.id)); card.steps = steps.concat([{ name: 'PPT 변환', msg: ids.length + '장을 TV 화면용 그림으로', ms: Date.now() - t0 }]);
   return card;
+}
+
+/* TV가 올린 영상을 나눠 받는다(한 번에 4MB). 송출 중인 콘텐츠의 영상만 준다 → { total, mime, data(base64) } */
+var VIDEO_PART = 4 * 1024 * 1024;
+function videoPart_(id, n) {
+  id = String(id || ''); n = Math.max(0, Math.floor(+n || 0));
+  var ok = /^[\w-]{20,}$/.test(id) && readAll_('content').some(function (c) {
+    return c['상태'] === APP.STATUS.LIVE && c['형식'] === '영상' && (parseJson_(c['미디어']) || {}).file === id;
+  });
+  if (!ok) return { error: '송출 중인 영상이 아닙니다' };
+  var res = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + id + '?alt=media', { muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), Range: 'bytes=' + n * VIDEO_PART + '-' + ((n + 1) * VIDEO_PART - 1) } });
+  var h = res.getHeaders(), total = +(String(h['Content-Range'] || h['content-range'] || '').split('/')[1] || 0);
+  if (res.getResponseCode() !== 206 || !total) return { error: '영상을 읽지 못했습니다 (HTTP ' + res.getResponseCode() + ')' };
+  return { total: total, part: VIDEO_PART, mime: h['Content-Type'] || h['content-type'] || 'video/mp4', data: Utilities.base64Encode(res.getContent()) };
 }
 
 /* 영상: 유튜브 주소(또는 mp4 주소) → 바로 초안. 제목은 유튜브에서 가져오고, 송출 시간은 영상 길이만큼 */

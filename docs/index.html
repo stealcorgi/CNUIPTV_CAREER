@@ -40,7 +40,7 @@
   var DEBUG = qs.has('debug');
   var SAMPLE = qs.has('sample') || !CFG.API_URL;
   var CACHE_KEY = 'tv-playlist-' + TV;
-  var VERSION = '2026.12.10a';
+  var VERSION = '2026.12.10b';
   if (qs.get('tv')) try { localStorage.setItem('tv-code', TV); } catch (e) {}
 
   var stage = document.getElementById('stage');
@@ -66,6 +66,7 @@
       if (d.error) throw new Error(d.error);
       items = d.items || []; boards = d.boards || {}; program = d.program || []; tvName = (d.tv && d.tv.name) || TV; loadedAt = Date.now();
       status = SAMPLE ? '샘플' : '정상';
+      syncVideos();
       try { localStorage.setItem(CACHE_KEY, JSON.stringify({ items: items, boards: boards, program: program, tvName: tvName, at: loadedAt })); } catch (e) {}
       return true;
     }).catch(function (e) {
@@ -203,6 +204,45 @@
     timer = setTimeout(next, secs * 1000);
   }
 
+  /* ---------- 올린 영상 파일: 서버에서 4MB씩 받아 TV에 저장해 두고 튼다 (인터넷이 끊겨도 재생) ---------- */
+  var videos = {}, getting = {}, queue = Promise.resolve();
+  function videoKey(id) { return new URL('video-cache/' + id, location.href).href; }
+  function store() { return window.caches ? caches.open('tv-video').catch(function () { return null; }) : Promise.resolve(null); }
+  function download(id) {
+    var parts = [];
+    function part(n, left) {
+      return fetchJson(CFG.API_URL + '?action=video&id=' + encodeURIComponent(id) + '&n=' + n, 90000).then(function (d) {
+        if (d.error) throw new Error(d.error);
+        var s = atob(d.data), b = new Uint8Array(s.length);
+        for (var i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
+        parts.push(b);
+        return (n + 1) * d.part < d.total ? part(n + 1, 2) : new Blob(parts, { type: d.mime });
+      }, function (e) { if (left > 0) return part(n, left - 1); throw e; });
+    }
+    return part(0, 2);
+  }
+  function getVideo(id) {
+    if (videos[id] || getting[id] || SAMPLE) return;
+    getting[id] = true;
+    queue = queue.then(store).then(function (c) {
+      return (c ? c.match(videoKey(id)) : Promise.resolve(null)).then(function (hit) {
+        if (hit) return hit.blob();
+        return download(id).then(function (b) {
+          return (c ? c.put(videoKey(id), new Response(b, { headers: { 'Content-Type': b.type } })).catch(function () {}) : Promise.resolve()).then(function () { return b; });
+        });
+      });
+    }).then(function (b) { videos[id] = URL.createObjectURL(b); }).catch(function () {}).then(function () { delete getting[id]; });
+  }
+  function syncVideos() {                          // 목록에 있는 영상은 미리 받고, 빠진 영상은 지운다
+    var want = {};
+    items.forEach(function (it) { if (it.kind === '영상' && it.media && it.media.file) { want[videoKey(it.media.file)] = 1; getVideo(it.media.file); } });
+    Object.keys(videos).forEach(function (id) {
+      if (want[videoKey(id)] || (cur && cur.item.media && cur.item.media.file === id)) return;
+      URL.revokeObjectURL(videos[id]); delete videos[id];
+    });
+    if (!SAMPLE) store().then(function (c) { return c && c.keys().then(function (ks) { ks.forEach(function (k) { if (!want[k.url]) c.delete(k); }); }); }).catch(function () {});
+  }
+
   /* ---------- 영상: 유튜브(소리 끔 자동재생) · mp4 — 표시초가 0이면 영상이 끝날 때 다음으로 ---------- */
   var ytApi = null;
   function loadYt() {
@@ -233,9 +273,10 @@
           }
         });
       }).catch(fail);
-    } else if (m.video) {
+    } else if (m.file || m.video) {
+      if (m.file && !videos[m.file]) { getVideo(m.file); return skip(); }     // 아직 받는 중이면 다음 것부터
       var v = document.createElement('video');
-      v.src = m.video; v.autoplay = true; v.muted = !CFG.VIDEO_SOUND; v.playsInline = true;
+      v.src = m.file ? videos[m.file] : m.video; v.autoplay = true; v.muted = !CFG.VIDEO_SOUND; v.playsInline = true;
       v.style.cssText = 'width:100%;height:100%;object-fit:contain;background:#000';
       v.onloadedmetadata = function () { start(v.duration); };
       v.onended = ended; v.onerror = fail;

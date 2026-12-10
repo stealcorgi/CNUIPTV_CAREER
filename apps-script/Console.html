@@ -749,7 +749,7 @@ var mkShow = function () {};
 function aTpl() {
   var a = AUTO; if (!a) return null;
   return { base: a.base, color: a.color, accent: a.accent, layout: 'custom', area: a.area, posterArea: a.posterArea, bgColor: a.bgColor,
-           titleArea: a.titleArea, titleColor: a.titleColor, bg: a.bgId || '' };
+           titleArea: a.titleArea, titleColor: a.titleColor, bg: a.file ? 'data:' + a.file.mime + ';base64,' + a.file.data : '' };
 }
 function aShow() { $('aBox').style.display = ''; preview($('aPrev'), Object.assign({}, SAMPLE, { template: aTpl() })); }
 (function () {
@@ -761,7 +761,9 @@ function aShow() { $('aBox').style.display = ''; preview($('aPrev'), Object.assi
     if (f.size > 15 * 1024 * 1024) { this.value = ''; return toast('파일은 15MB 이하로 골라 주세요'); }
     AUTO = null; $('aBox').style.display = 'none';
     box.style.display = ''; box.textContent = 'AI가 템플릿을 읽고 글자·포스터 자리를 찾고 있어요… (10~20초)';
-    readFile(f).then(function (x) { return call('apiReadTemplate', CODE, x); }).then(function (a) {
+    readFile(f).then(function (x) {
+      return call('apiReadTemplate', CODE, x).then(function (a) { if (a.kind === 'frame' && !a.file) a.file = x; return a; });
+    }).then(function (a) {
       AUTO = a; $('aName').value = a.name || '';
       box.innerHTML = '<b>' + (a.kind === 'frame' ? '배경 틀로 사용' : '디자인 예시로 보고 색·배치만 따름') + '</b>\n' + esc(a.reason);
       aShow();
@@ -770,7 +772,7 @@ function aShow() { $('aBox').style.display = ''; preview($('aPrev'), Object.assi
   $('aSave').onclick = function () {
     var name = $('aName').value.trim(); if (!name) return toast('템플릿 이름을 넣어 주세요');
     if (!AUTO) return toast('먼저 템플릿 파일을 올려 주세요');
-    var t = aTpl(); delete t.bg; t.name = name; t.reason = AUTO.reason; if (AUTO.bgId) t.bgId = AUTO.bgId;
+    var t = aTpl(); delete t.bg; t.name = name; t.reason = AUTO.reason; if (AUTO.file) t.file = AUTO.file;
     var btn = this; btn.disabled = true;
     call('apiSaveTemplate', CODE, t).then(function (l) {
       AUTO = null; $('tAuto').value = ''; $('aName').value = ''; $('tAutoMsg').style.display = 'none'; $('aBox').style.display = 'none'; afterSave(l, name);
