@@ -9,6 +9,7 @@
  *                 perSlide: 한 화면에 보여줄 홍보 수 1|2|3|4|'auto', qrUrl: 모든 글의 QR을 이 주소로 }
  *   item.qr: 이 글만 QR을 다른 주소로 (예: 업체 채용 공고 → 기업 홈페이지). 우선순위 item.qr > template.qrUrl > item.url
  *   Slide.render({ kind:'묶음', group:[item…], template }) → 한 화면에 2·3·4개를 칸으로 나눠 그림 — 올린 템플릿 파일을 AI가 읽어 글자·포스터 자리를 정한 값 }
+ * 이 파일을 고치면 docs/index.html 과 apps-script/Console.html 의 ?v= 값도 같이 올린다(브라우저가 옛 파일을 쓰지 않게).
  * qr.js 를 먼저 불러야 QR이 나온다(없으면 QR 자리를 비움). */
 (function (root) {
   'use strict';
@@ -96,7 +97,7 @@
     '.sl-cb{flex:1;min-width:0;display:flex;flex-direction:column;gap:.45em;overflow:hidden}',
     '.sl-cb .sl-badge{align-self:flex-start;font-size:.62em;padding:.2em .8em}',
     '.sl-cb h2{margin:0;font-size:1.25em;line-height:1.2;font-weight:800;letter-spacing:-.5px}',
-    '.sl-cb p{margin:0;font-size:.8em;line-height:1.35;opacity:.92}',
+    '.sl-cb p{margin:0 var(--q,0px) 0 0;font-size:.8em;line-height:1.35;opacity:.92}',
     '.sl-cb p b{color:var(--a);margin-right:.4em}',
     '.sl-cq{position:absolute;right:2.2%;bottom:5%;background:#fff;border-radius:10px;padding:6px;box-shadow:0 4px 14px rgba(0,0,0,.2)}',
     '.sl-cq svg{width:100%;height:100%;display:block}',
@@ -361,7 +362,11 @@
     [].forEach.call(sl.querySelectorAll('.sl-cell'), function (c) {
       var cb = c.querySelector('.sl-cb'); if (!cb || !c.offsetHeight) return;
       var b0 = parseFloat(c.dataset.fs || c.style.fontSize) || 30; c.dataset.fs = b0;
-      c.style.fontSize = best(12, b0, function (v) { c.style.fontSize = v + 'px'; return fits(cb); }) + 'px';
+      var h2 = cb.querySelector('h2'), q = c.querySelector('.sl-cq');
+      if (h2) h2.style.marginRight = '';
+      var go = function () { c.style.fontSize = best(12, b0, function (v) { c.style.fontSize = v + 'px'; return fits(cb); }) + 'px'; };
+      go();
+      if (h2 && q && h2.getBoundingClientRect().bottom > q.getBoundingClientRect().top) { h2.style.marginRight = 'var(--q)'; go(); }   // 제목이 QR 높이까지 내려오면 QR 왼쪽까지만
     });
   }
 
@@ -425,13 +430,14 @@
                  .map(function (p) { return '<p><b>' + p[0] + '</b>' + esc(p[1]) + '</p>'; }).join('');
       html += '<div class="sl-cell' + (tall ? ' tall' : '') + '" style="left:' + (X + (i % cols) * (cw + gap)) + 'px;top:' + (Y + Math.floor(i / cols) * (ch + gap)) + 'px;width:' + cw + 'px;height:' + ch + 'px;font-size:' + fs + 'px">' +
         (img ? '<div class="sl-cimg"><img referrerpolicy="no-referrer" onerror="this.parentNode.remove()" src="' + esc(img) + '" alt=""></div>' : '') +
-        '<div class="sl-cb" style="padding-right:' + (q ? qs * 0.6 : 0) + 'px">' + ((dday(it, th) ? '<span class="sl-badge dday">' + dday(it, th) + '</span>' : '') + (it.badge && !H.tag ? '<span class="sl-badge">' + esc(it.badge) + '</span>' : '')) +
+        '<div class="sl-cb" style="--q:' + (q ? qs + 14 : 0) + 'px">' + ((dday(it, th) ? '<span class="sl-badge dday">' + dday(it, th) + '</span>' : '') + (it.badge && !H.tag ? '<span class="sl-badge">' + esc(it.badge) + '</span>' : '')) +
           (H.title ? '' : '<h2' + (it.style && it.style.big ? ' style="color:var(--a)"' : '') + '>' + esc(it.title || '제목 확인 필요') + '</h2>') + meta + '</div>' + q + '</div>';
     });
     sl.innerHTML = html + tagRow(th, ga.tags);   // 글마다 제목이 있으니 템플릿의 큰 제목 칸에는 제목을 안 쓴다
     box.appendChild(sl); fit(box, sl);
     [].forEach.call(sl.querySelectorAll('.sl-cell'), function (cell, i) { applyText(cell, its[i] && its[i].style); });
     autoFit(sl);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { autoFit(sl); });
     if (!box.__slResize) { box.__slResize = true; root.addEventListener('resize', function () { var s = box.querySelector('.sl'); if (s) { autoFit(s); fit(box, s); } }); }
     var imgs = [].slice.call(sl.querySelectorAll('img'));
     return Promise.all(imgs.map(function (im) { return new Promise(function (ok) { if (im.complete) return ok(); im.onload = im.onerror = function () { ok(); }; setTimeout(ok, 15000); }); }))
