@@ -597,10 +597,23 @@ function apiSaveDept(code, d) {
   if (u.role !== 'admin') throw new Error('관리자만 부서를 만들 수 있습니다');
   var name = String(d.dept || '').trim(); if (!name) throw new Error('부서 이름을 입력해 주세요');
   var hit = null; readAll_('dept').forEach(function (x) { if (x['부서'] === name) hit = x; });
-  if (hit) update_('dept', hit._row, { '담당메일': d.mail || hit['담당메일'], '기본TV': d.tv || hit['기본TV'], '접속코드': d.newCode ? newDeptCode_() : hit['접속코드'] });
-  else append_('dept', { '부서': name, '담당메일': d.mail || '', '접속코드': newDeptCode_(), '자동승인': 'N', '기본TV': d.tv || '', '기본템플릿': APP.DEFAULT_TEMPLATE });
-  log_('부서 관리', '', (hit ? '수정: ' : '추가: ') + name + (d.newCode ? ' (접속코드 새로 발급)' : ''), '', '', '완료');
+  var want = d.code ? pickCode_(d.code, name) : '';
+  var tv = String(d.tv || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, ''); d.tv = tv;
+  if (!hit && tv && !readAll_('tv').some(function (x) { return String(x['코드']).toUpperCase() === tv; }))     // 새 부서의 기본 TV가 없으면 같이 만든다
+    append_('tv', { '코드': tv, '이름': name + ' TV', '위치': '', '부서': name, '상태': '신호 없음' });
+  if (hit) update_('dept', hit._row, { '담당메일': d.mail || hit['담당메일'], '기본TV': d.tv || hit['기본TV'], '접속코드': want || (d.newCode ? newDeptCode_() : hit['접속코드']) });
+  else append_('dept', { '부서': name, '담당메일': d.mail || '', '접속코드': want || newDeptCode_(), '자동승인': 'N', '기본TV': d.tv || '', '기본템플릿': APP.DEFAULT_TEMPLATE });
+  log_('부서 관리', '', (hit ? '수정: ' : '추가: ') + name + (want || d.newCode ? ' (접속코드 변경)' : ''), '', '', '완료');
   return apiAdmin(code);
+}
+/* 관리자가 직접 정한 접속코드: 영문으로 시작하는 영문·숫자 6~12자, 다른 부서·관리자 코드와 겹치지 않게 */
+function pickCode_(v, dept) {
+  var c = String(v).trim().toUpperCase();
+  if (!/^[A-Z][A-Z0-9]{5,11}$/.test(c)) throw new Error('접속코드는 영문으로 시작하는 영문·숫자 6~12자로 정해 주세요');
+  var used = c === String(prop_('ADMIN_CODE', '')).toUpperCase();
+  readAll_('dept').forEach(function (x) { if (x['부서'] !== dept && String(x['접속코드']).toUpperCase() === c) used = true; });
+  if (used) throw new Error('이미 쓰고 있는 접속코드예요. 다른 코드로 정해 주세요');
+  return c;
 }
 function newDeptCode_() {
   var used = {}; readAll_('dept').forEach(function (x) { used[String(x['접속코드']).toUpperCase()] = 1; });
