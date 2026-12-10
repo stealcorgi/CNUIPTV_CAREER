@@ -2,7 +2,7 @@
 
 학교 로그인(SSO+MFA)이 필요한 게시판은 Google 서버(Apps Script)가 열 수 없어서, 사무실 PC가 대신 읽는다.
 
-  1) 웹앱에서 '지금 확인할 로그인 게시판' 목록을 받는다 (?action=sources)
+  1) 웹앱에서 '지금 확인할 로그인 게시판' 목록을 받는다 (POST action=sources)
      - 게시판 자동 확인(정한 요일·시각)과, 콘솔 '올리기'에 넣은 로그인 주소(1회 요청)
   2) 운영 중인 IPTV 시스템이 아침에 만든 로그인 세션 파일을 '복사본'으로 읽어 포털에 들어간다.
      원본(iptv-jobs/school_state.json)은 읽기만 하고 절대 쓰지 않는다. 비밀번호는 다루지 않는다.
@@ -56,12 +56,6 @@ def first_line(e):
 
 
 # ---------------- 웹앱과 주고받기 ----------------
-def api_get(**params):
-    r = requests.get(API, params=dict(params, token=TOKEN), timeout=120)
-    r.raise_for_status()
-    return r.json()
-
-
 def api_post(body):
     r = requests.post(API, data=json.dumps(dict(body, token=TOKEN)), headers={"Content-Type": "text/plain"}, timeout=330)
     r.raise_for_status()
@@ -263,7 +257,7 @@ def main():
         url = sys.argv[sys.argv.index("--dry") + 1]
         sources = [{"id": "DRY", "name": "시험", "url": url, "due": True, "since": "", "seen": []}]
     else:
-        sources = [s for s in api_get(action="sources").get("sources", []) if s.get("due")]
+        sources = [s for s in api_post({"action": "sources"}).get("sources", []) if s.get("due")]
         if not sources:
             return
     log(f"확인할 곳 {len(sources)}개")

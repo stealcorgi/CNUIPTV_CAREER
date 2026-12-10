@@ -678,7 +678,8 @@ function apiUpdateWatch(code, id, opt) {
 
 /* 게시판 승인(한 번): 지금 승인대기인 이 게시판 글을 송출하고, 앞으로 새 글은 AI·규칙 검사만 거쳐 바로 송출한다.
    on=false 면 다시 글마다 승인으로 (이미 송출 중인 글은 마감까지 그대로) */
-function apiBoardAuto(code, id, on) {
+function apiBoardAuto(code, id, on) { return locked_(function () { return apiBoardAuto_(code, id, on); }); }
+function apiBoardAuto_(code, id, on) {
   var u = auth_(code), hit = null, n = 0, left = 0;
   readAll_('source').forEach(function (s) { if (s.ID === id) hit = s; });
   if (!hit || hit['상태'] !== '사용' || (u.role !== 'admin' && hit['부서'] !== u.dept)) throw new Error('게시판을 찾을 수 없습니다');
