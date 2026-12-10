@@ -4,8 +4,8 @@
  *     image: 구글 드라이브 파일 ID 또는 이미지 주소. 없으면 글자 카드로 그린다.
  *     template: 기본 템플릿 이름(Slide.BUILTIN 의 키) 또는 부서가 만든 템플릿 객체
  *               { name, bg(배경 이미지: 드라이브 ID/주소), bgColor(바탕색), color(글자색), accent(강조색), layout('split'|'poster'|'custom'),
- *                 area(내용) / posterArea / titleArea / tagArea(분류·D-day 태그) / qrArea: {x,y,w,h} 화면 대비 %
- *                 tags: [{text,x,y,w,h}] 직접 넣은 태그(최대 3개, 각자 자리), dday: 마감 D-day 표시, ddayArea: 그 자리, hide: {title,body,tag,poster,qr} 끈 요소
+ *                 area(글자) / posterArea / titleArea: {x,y,w,h} 화면 대비 %
+ *                 tags: [{text}] 늘 붙이는 태그(최대 4개, 자리는 자동), dday: 마감 D-day 표시, hide: {title,body,tag(자동 분류),poster,qr} 끈 요소
  *                 perSlide: 한 화면에 보여줄 홍보 수 1|2|3|4|'auto', qrUrl: 모든 글의 QR을 이 주소로 }
  *   item.qr: 이 글만 QR을 다른 주소로 (예: 업체 채용 공고 → 기업 홈페이지). 우선순위 item.qr > template.qrUrl > item.url
  *   Slide.render({ kind:'묶음', group:[item…], template }) → 한 화면에 2·3·4개를 칸으로 나눠 그림 — 올린 템플릿 파일을 AI가 읽어 글자·포스터 자리를 정한 값 }
@@ -74,11 +74,15 @@
     '.sl-tbox .sl-title{margin:0;line-height:1.15;width:100%}',
     '.sl-lines.many li{font-size:31px;line-height:1.3;margin-bottom:6px}',
     '.sl-lines.many li:before{top:16px;width:13px;height:13px}',
-    '.sl-gbox{position:absolute;z-index:2;display:flex;align-items:center;overflow:hidden}',
-    '.sl-gbox .sl-badges{margin:0;flex-wrap:nowrap;gap:.4em}',
-    '.sl-gbox .sl-badge{font-size:1em;padding:.2em .75em;white-space:nowrap}',
-    '.sl-ctag{position:absolute;z-index:2;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:0 .6em;border-radius:999px;',
-    ' background:var(--a);color:var(--ai);font-weight:800;white-space:nowrap;overflow:hidden}',
+    '.sl-trow{position:absolute;z-index:2;display:flex;align-items:center;justify-content:center;gap:.4em;overflow:hidden}',
+    '.sl-trow .sl-badge{font-size:1em;line-height:1.3;font-weight:800;padding:.2em .7em;white-space:nowrap}',
+    '.sl-badge.ctag{white-space:nowrap}',
+    '.lay-custom .sl-badges{gap:.4em}',
+    '.lay-custom .sl-badges .sl-badge{font-size:1em;padding:.25em .72em;white-space:nowrap}',
+    '.lay-custom .sl-lines,.lay-custom .sl-meta{margin-right:var(--qr,0px)}',
+    '.sl-qbox{position:absolute;z-index:3}',
+    '.sl-qbox .q{width:100%;height:100%;box-sizing:border-box;background:#fff;border-radius:12px;padding:8px;box-shadow:0 4px 18px rgba(0,0,0,.18)}',
+    '.sl-qbox svg{width:100%;height:100%;display:block}',
     /* PPT 한 장 / 영상 미리보기: 화면 가득 */
     '.sl-full{position:absolute;inset:0;background:#000 center/contain no-repeat}',
     '.sl-play{position:absolute;left:50%;top:50%;width:220px;height:220px;margin:-110px 0 0 -110px;border-radius:50%;background:rgba(0,0,0,.55);',
@@ -109,7 +113,6 @@
     '.sl-lr .d b{color:#c62828;margin-right:.45em}',
     '.sl-lfoot{position:absolute;text-align:center;font-size:26px;font-weight:700}',
     '.sl-badge.dday{background:#e53935;color:#fff}',
-    '.sl-dbox{position:absolute;z-index:3;display:flex;align-items:center;justify-content:center;box-sizing:border-box;border-radius:999px;background:#e53935;color:#fff;font-weight:900;white-space:nowrap;overflow:hidden}',
     '.sl.big .sl-title{color:var(--a);font-weight:900;font-size:84px}',
     '.sl.big.text .sl-title{font-size:112px}',
     '.sl-cap{position:absolute;left:0;right:0;bottom:0;padding:24px 40px;font-size:44px;font-weight:700;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.75))}'
@@ -151,6 +154,21 @@
     });
   }
 
+  /* 자리는 늘 자동이다. 예전 세부조정에서 손으로 옮겨 저장한 템플릿도 원래 자리로 되돌려 읽는다:
+     기본 템플릿에서 만든 것은 기본 템플릿의 자리, 올린 템플릿은 나눠 둔 D-day·태그·QR 자리를 글자 자리에 다시 합친다 */
+  function autoAreas(t) {
+    var m = String(t.bg || '').match(/templates\/(\w+)\.jpg/), b = m && TEMPLATES[m[1]];
+    if (b) return Object.assign({}, t, { area: b.area, posterArea: b.posterArea, titleArea: b.titleArea, titleColor: t.titleColor || b.titleColor });
+    if (!t.tagArea || !t.area) return t;
+    var r = t.area, q = t.qrArea;
+    [t.ddayArea, t.tagArea, q && { x: q.x, y: q.y, w: q.w, h: q.w * 16 / 9 }].forEach(function (a) {
+      if (!a || !(a.w > 0)) return;
+      var j = join(r, a);
+      if (![t.posterArea, t.titleArea].some(function (o) { return o && o.w > 0 && over(j, o); })) r = j;
+    });
+    return Object.assign({}, t, { area: r });
+  }
+
   function theme(t) {
     if (typeof t === 'string' && BUILTIN[t]) t = BUILTIN[t];
     if (t && typeof t === 'object') {
@@ -160,13 +178,12 @@
       if (t.accent) { o.accent = t.accent; o.ink = isLight(t.accent) ? '#14213d' : '#ffffff'; }
       if (t.layout) o.layout = t.layout;
       if (t.bgColor) { o.bg = t.bgColor; o.card = t.bgColor; }
+      t = autoAreas(t);
       if (t.area && t.area.w > 0) o.area = t.area;
       if (t.posterArea && t.posterArea.w > 0) o.posterArea = t.posterArea;
       if (t.titleArea && t.titleArea.w > 0) { o.titleArea = t.titleArea; o.titleColor = t.titleColor || o.color; }
-      if (t.qrArea && t.qrArea.w > 0) o.qrArea = t.qrArea;
-      if (t.tagArea && t.tagArea.w > 0) o.tagArea = t.tagArea;
-      o.tags = (t.tags || []).filter(function (g) { return g && String(g.text || '').trim() && g.w > 0; }).slice(0, 4);
-      o.dday = !!t.dday; if (t.ddayArea && t.ddayArea.w > 0) o.ddayArea = t.ddayArea;
+      o.tags = (t.tags || []).map(function (g) { return tagText(g && g.text); }).filter(Boolean).slice(0, 4);
+      o.dday = !!t.dday;
       o.hide = t.hide || {};
       if (t.qrUrl) o.qrUrl = t.qrUrl;
       if (t.perSlide) o.perSlide = t.perSlide;
@@ -190,11 +207,11 @@
     var rows = th.layout === 'poster' ? [['기간', it.period], ['장소', it.place]]
                                       : [['기간', it.period], ['대상', it.target], ['장소', it.place], ['신청', it.apply]];
     rows.forEach(function (p) { if (p[1]) meta += '<dt>' + p[0] + '</dt><dd>' + esc(p[1]) + '</dd>'; });
-    var badges = '', dd = th.ddayArea ? '' : dday(it, th);
+    var badges = '', dd = dday(it, th);
     if (dd) badges += '<span class="sl-badge dday">' + dd + '</span>';
-    if (it.badge) badges += '<span class="sl-badge">' + esc(it.badge) + '</span>';
-    if (it.dept) badges += '<span class="sl-badge dept">' + esc(it.dept) + '</span>';
-    if (H.tag) badges = '';
+    badges += tagHtml(th);
+    if (it.badge && !H.tag) badges += '<span class="sl-badge">' + esc(it.badge) + '</span>';
+    if (it.dept && !H.tag) badges += '<span class="sl-badge dept">' + esc(it.dept) + '</span>';
     if (H.body) meta = '';
     var lines = H.body ? [] : (it.lines || []).filter(Boolean).slice(0, 6).map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('');
     var many = (it.lines || []).filter(Boolean).length > 3;
@@ -227,35 +244,9 @@
     if (b && !b.children.length) b.remove();
   }
 
-  /* 분류·D-day 태그 묶음을 정한 자리(%)로 옮긴다. 글자 크기는 칸 높이에 맞춘다 */
-  function placeTags(sl, th) {
-    var a = th.tagArea, b = sl.querySelector('.sl-badges'); if (!b) return;
-    var box = document.createElement('div'), h = 10.8 * a.h;
-    box.className = 'sl-gbox';
-    box.style.cssText = 'left:' + 19.2 * a.x + 'px;top:' + 10.8 * a.y + 'px;width:' + 19.2 * a.w + 'px;height:' + h + 'px;font-size:' + Math.max(16, Math.min(64, h * 0.5)) + 'px';
-    box.appendChild(b); sl.appendChild(box);
-  }
-  /* 직접 넣은 태그: 하나씩 정한 자리(%)에 */
-  /* 태그 글자: '#' 빼고 6자까지 */
+  /* 늘 붙이는 태그: '#' 빼고 6자까지. 한 건이면 D-day 옆 태그 줄에, 여러 건이면 칸들 위 한 줄에 자동으로 놓는다 */
   function tagText(t) { t = String(t || '').trim(); return t.charAt(0) === '#' ? t.slice(0, 7) : t.slice(0, 6); }
-  function customTags(sl, th) {
-    (th.tags || []).forEach(function (g) {
-      var d = document.createElement('div'), h = 10.8 * g.h;
-      var txt = tagText(g.text), w = 19.2 * g.w, fs = Math.min(64, h * 0.5, w / (Math.max(txt.length, 2) * 1.05 + 1.6));
-      d.className = 'sl-ctag'; d.textContent = txt;
-      d.style.cssText = 'left:' + 19.2 * g.x + 'px;top:' + 10.8 * g.y + 'px;width:' + w + 'px;height:' + h + 'px;padding:0 ' + fs * 0.35 + 'px;font-size:' + Math.max(10, fs) + 'px';
-      sl.appendChild(d);
-    });
-  }
-
-  /* 마감 D-day를 템플릿에서 정한 자리(%)에 */
-  function placeDday(sl, it, th) {
-    var t = dday(it, th), a = th.ddayArea; if (!t || !a) return;
-    var d = document.createElement('div'), h = 10.8 * a.h, w = 19.2 * a.w, fs = Math.min(72, h * 0.55, w / (t.length * 0.62 + 1));
-    d.className = 'sl-dbox'; d.textContent = t;
-    d.style.cssText = 'left:' + 19.2 * a.x + 'px;top:' + 10.8 * a.y + 'px;width:' + w + 'px;height:' + h + 'px;font-size:' + Math.max(10, fs) + 'px';
-    sl.appendChild(d);
-  }
+  function tagHtml(th) { return (th.tags || []).map(function (t) { return '<span class="sl-badge ctag">' + esc(t) + '</span>'; }).join(''); }
   /* 담당자가 승인대기에서 정한 제목·내용 글자 크기(배율)·색 */
   function applyText(sl, st) {
     st = st || {};
@@ -271,51 +262,53 @@
     if (st.bc) [].forEach.call(sl.querySelectorAll('.sl-lines li, .sl-meta dd, .sl-cb p'), function (e) { e.style.color = st.bc; });
   }
 
-  /* QR을 글자 칸 밖, 정한 자리(%)로 옮긴다. 정사각형: 가로 % 기준 */
-  function placeQr(sl, th) {
-    var a = th.qrArea, q = sl.querySelector('.sl-qr .q'); if (!q) return;
-    var s = 19.2 * a.w, box = document.createElement('div');
-    box.className = 'sl-qbox';
-    box.style.cssText = 'position:absolute;z-index:3;left:' + 19.2 * a.x + 'px;top:' + 10.8 * a.y + 'px;width:' + s + 'px;height:' + s + 'px';
-    q.style.cssText = 'width:100%;height:100%;box-sizing:border-box';
-    box.appendChild(q); sl.appendChild(box);
-    var old = sl.querySelector('.sl-qr'); if (old) old.remove();
-  }
-
   function over(a, b) { return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y; }
   function join(a, b) {
     var x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
     return { x: x, y: y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
   }
-  /* 여러 글을 나눠 담을 자리: 내용 + 포스터 + (바로 옆 QR·바로 위 D-day) + 비는 제목 자리 */
+  /* 여러 글을 나눠 담을 자리(cells)와 태그 줄 자리(tags).
+     여러 건이면 템플릿의 큰 제목 자리가 빈다 → 태그가 있으면 거기에, 없으면 칸을 그만큼 키운다.
+     제목 자리가 칸 위쪽에 따로 없으면 칸 맨 위를 조금 잘라 태그 줄로 쓴다 */
   function groupArea(th) {
-    var a = th.area || { x: 5, y: 8, w: 90, h: 82 }, r = a, q = th.qrArea, d = th.ddayArea, t = th.titleArea;
+    var r = th.area || { x: 5, y: 8, w: 90, h: 82 }, t = th.titleArea, tagged = (th.tags || []).length > 0;
     if (th.posterArea) r = join(r, th.posterArea);
-    if (q && q.y >= a.y - 1 && q.y + q.w * 16 / 9 <= a.y + a.h + 1) r = join(r, { x: q.x, y: q.y, w: q.w, h: q.w * 16 / 9 });
-    if (d && d.x >= a.x - 1 && d.x + d.w <= a.x + a.w + 1 && d.y < a.y && d.y + d.h >= a.y - 4) r = join(r, d);
-    if (t && t.y < r.y && t.x <= r.x + 3 && t.x + t.w >= r.x + r.w - 3 && !(th.tags || []).some(function (g) { return over(g, t); }))
+    if (tagged) {
+      if (t && t.y + t.h <= r.y + .5) return { cells: r, tags: t };
+      return { cells: { x: r.x, y: r.y + 8, w: r.w, h: r.h - 8 }, tags: { x: r.x, y: r.y, w: r.w, h: 6.5 } };
+    }
+    if (t && t.y < r.y && t.x <= r.x + 3 && t.x + t.w >= r.x + r.w - 3)
       r = { x: r.x, y: t.y, w: r.w, h: r.y + r.h - t.y };       // 제목 자리가 칸들 너비를 다 덮을 때만 (옆의 로고·장식은 안 가린다)
-    return r;
+    return { cells: r };
+  }
+  function tagRow(th, a) {
+    if (!a) return '';
+    var w = 19.2 * a.w, h = 10.8 * a.h, em = th.tags.reduce(function (s, t) { return s + t.length + 1.9; }, 0);   // 글자 + 양옆 여백 + 사이
+    return '<div class="sl-trow" style="left:' + 19.2 * a.x + 'px;top:' + 10.8 * a.y + 'px;width:' + w + 'px;height:' + h + 'px;font-size:' + Math.min(44, h * .52, w / em) + 'px">' + tagHtml(th) + '</div>';
   }
 
   function place(sl, th, hasImg) {
     function px(a) { return { x: 19.2 * a.x, y: 10.8 * a.y, w: 19.2 * a.w, h: 10.8 * a.h }; }
     var ar = th.area, pa = th.posterArea;
     if (!hasImg && pa) {                          // 포스터가 없으면 포스터 자리까지 글자 칸을 옆으로 넓힌다 (위로는 안 넓혀 제목·D-day와 안 겹친다)
-      var x1 = Math.min(ar.x, pa.x), q = th.hide.qr ? null : th.qrArea, side = q && !over(q, ar);
+      var x1 = Math.min(ar.x, pa.x);
       ar = { x: x1, y: ar.y, w: Math.max(ar.x + ar.w, pa.x + pa.w) - x1, h: Math.max(ar.y + ar.h, pa.y + pa.h) - ar.y };
-      if (side && over(q, ar)) {                  // QR이 글자 칸과 포스터 사이에 있었으면 오른쪽 끝으로 옮긴다
-        th.qrArea = { x: ar.x + ar.w - q.w, y: q.y, w: q.w, h: q.h };
-        ar.w -= q.w + 1.5;
-      }
     }
     var a = px(ar), panel = sl.querySelector('.sl-panel'), poster = sl.querySelector('.sl-poster');
-    var bh = (th.titleArea || th.hide.title ? 620 : 960) - (th.qrArea || th.hide.qr ? 250 : 0);
+    var bh = (th.titleArea || th.hide.title ? 620 : 960) - 250;
     var k = Math.max(.55, Math.min(1.25, a.w / 840, a.h / bh));
     if (!hasImg) k = Math.max(.55, Math.min(1.25, a.w / 1100, a.h / bh));
     panel.style.cssText = 'left:' + a.x + 'px;top:' + a.y + 'px;right:auto;bottom:auto;width:' + (a.w / k) + 'px;height:' + (a.h / k) +
-                          'px;box-sizing:border-box;transform:scale(' + k + ');transform-origin:0 0' + (th.qrArea || th.hide.qr ? ';padding-bottom:0' : '');
-    panel.__fit = { a: a, pad: !(th.qrArea || th.hide.qr), k: k };
+                          'px;box-sizing:border-box;transform:scale(' + k + ');transform-origin:0 0;padding-bottom:0';
+    var q = sl.querySelector('.sl-qr .q'), qs = 0;
+    if (q) {                                      // QR은 글자 칸 오른쪽 아래, 내용은 그 왼쪽까지만 (태그 줄은 너비를 다 쓴다)
+      var qb = document.createElement('div'); qs = Math.min(192, a.w * .28, a.h * .5);
+      qb.className = 'sl-qbox';
+      qb.style.cssText = 'left:' + (a.x + a.w - qs) + 'px;top:' + (a.y + a.h - qs) + 'px;width:' + qs + 'px;height:' + qs + 'px';
+      qb.appendChild(q); sl.appendChild(qb);
+    }
+    var foot = sl.querySelector('.sl-foot'); if (foot) foot.remove();
+    panel.__fit = { a: a, k: k, qr: qs ? qs + 28 : 0 };
     if (poster) {
       var p = th.posterArea ? px(th.posterArea) : null;
       if (!p) {                                   // 포스터 자리를 안 정했으면 글자 칸 반대쪽 빈 곳
@@ -327,7 +320,7 @@
     }
   }
 
-  /* 글 양에 맞춰 글씨 자동 맞춤: 칸에서 넘치면 줄이고, 남으면 조금 키운다 (칸 자리·크기는 세부조정 값 그대로) */
+  /* 글 양에 맞춰 글씨 자동 맞춤: 칸에서 넘치면 줄이고, 남으면 조금 키운다 (칸 자리·크기는 템플릿 그대로) */
   function fits(el) { return el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1; }
   function best(lo, hi, ok) {                    // ok(v)가 참인 가장 큰 v (lo는 항상 쓴다)
     if (ok(hi)) return hi;
@@ -338,8 +331,11 @@
     if (!sl.isConnected) return;
     var panel = sl.querySelector('.sl-panel'), f = panel && panel.__fit;
     if (f && panel.offsetHeight) {
-      var a = f.a;
-      var set = function (k) { panel.style.width = a.w / k + 'px'; panel.style.height = a.h / k + 'px'; panel.style.transform = 'scale(' + k + ')'; };
+      var a = f.a, row = panel.querySelector('.sl-badges'), em = 0;
+      if (row) [].forEach.call(row.children, function (b) { em += b.textContent.length + 2.1; });
+      var set = function (k) { panel.style.width = a.w / k + 'px'; panel.style.height = a.h / k + 'px'; panel.style.transform = 'scale(' + k + ')';
+        panel.style.setProperty('--qr', f.qr / k + 'px');
+        if (row) { var b = Math.min(30 * k, a.w / em); row.style.fontSize = (b < 22 ? 24 : b) / k + 'px'; } };      // 태그는 한 줄에, 너무 작아지면 두 줄로
       var hi = Math.min(1.35, Math.max(f.k, 0.3) * 1.6), MIN = Math.min(0.62, hi), k = best(MIN, hi, function (k) { set(k); return fits(panel); });
       set(k);
       // TV에서 읽을 수 있는 크기(MIN)로도 넘치면 덜 중요한 것부터 뺀다: 신청 → 장소 → 대상 → 핵심 줄(3줄까지)
@@ -416,7 +412,7 @@
     sl.className = 'sl lay-custom' + (th.soft ? ' soft' : '');
     sl.style.cssText = '--c:' + th.color + ';--a:' + th.accent + ';--ai:' + th.ink + ';--bg:' + th.bg + ';--card:' + th.card + ';--bri:' + th.bright +
                        ';--cellbg:' + (isLight(th.color) ? 'rgba(255,255,255,.10)' : 'rgba(255,255,255,.82)');
-    var ar = groupArea(th);
+    var ga = groupArea(th), ar = ga.cells;
     var X = 19.2 * ar.x, Y = 10.8 * ar.y, W = 19.2 * ar.w, H = 10.8 * ar.h, n = its.length, gap = 26;
     var cols = n <= 1 ? 1 : n === 2 ? (W < H * 1.3 ? 1 : 2) : n === 3 ? (W < H * 1.3 ? 1 : 3) : 2, rows = Math.ceil(n / cols);
     var cw = (W - gap * (cols - 1)) / cols, ch = (H - gap * (rows - 1)) / rows;
@@ -432,8 +428,7 @@
         '<div class="sl-cb" style="padding-right:' + (q ? qs * 0.6 : 0) + 'px">' + ((dday(it, th) ? '<span class="sl-badge dday">' + dday(it, th) + '</span>' : '') + (it.badge && !H.tag ? '<span class="sl-badge">' + esc(it.badge) + '</span>' : '')) +
           (H.title ? '' : '<h2' + (it.style && it.style.big ? ' style="color:var(--a)"' : '') + '>' + esc(it.title || '제목 확인 필요') + '</h2>') + meta + '</div>' + q + '</div>';
     });
-    sl.innerHTML = html;                         // 글마다 제목이 있으니 템플릿의 큰 제목 칸은 비워 둔다
-    customTags(sl, th);
+    sl.innerHTML = html + tagRow(th, ga.tags);   // 글마다 제목이 있으니 템플릿의 큰 제목 칸에는 제목을 안 쓴다
     box.appendChild(sl); fit(box, sl);
     [].forEach.call(sl.querySelectorAll('.sl-cell'), function (cell, i) { applyText(cell, its[i] && its[i].style); });
     autoFit(sl);
@@ -499,10 +494,6 @@
     box.appendChild(sl);
     if (th.area) place(sl, th, hasImg);
     if (th.titleArea) placeTitle(sl, th);
-    if (th.tagArea) placeTags(sl, th);
-    if (th.qrArea) placeQr(sl, th);
-    customTags(sl, th);
-    placeDday(sl, item, th);
     applyText(sl, item.style);
     autoFit(sl);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { autoFit(sl); });

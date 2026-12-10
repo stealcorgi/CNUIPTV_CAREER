@@ -129,20 +129,13 @@
   .tgal .t .acts { display:flex; gap:6px; margin-top:4px; }
   .mk { border:2px dashed #b9c6dd; border-radius:12px; padding:14px; background:#fff; margin-bottom:14px; }
   .mk h3 { margin:0 0 4px; font-size:17px; }
-  .tune-wrap { position:relative; }
-  .tune-ov { position:absolute; inset:0; }
   .rtpl { display:flex; gap:10px; overflow-x:auto; padding:4px 4px 10px; }
   .rtpl button { flex:0 0 190px; padding:6px; border:2px solid var(--line); background:#fff; border-radius:12px; text-align:center; font-size:13px; }
   .rtpl button.on { border-color:var(--teal); box-shadow:0 0 0 2px var(--teal); font-weight:700; }
   .rtpl button span { display:block; margin-top:6px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .rtpl .preview { pointer-events:none; }
-  .tune-ov .bx { position:absolute; border:3px dashed; border-radius:6px; cursor:move; box-sizing:border-box; touch-action:none; }
-  .tune-ov .bx span { position:absolute; left:-3px; top:-26px; color:#fff; font-size:12px; font-weight:700; padding:2px 8px; border-radius:6px 6px 0 0; white-space:nowrap; }
-  .tune-ov .bx i { position:absolute; right:-8px; bottom:-8px; width:16px; height:16px; border-radius:50%; background:#fff; border:3px solid; cursor:nwse-resize; }
-  .tune-ov .bx.off { display:none; }
   .tune-key label { display:inline-flex; align-items:center; gap:6px; margin:4px 14px 4px 0; font-size:15px; }
   .tune-key b { display:inline-block; width:14px; height:14px; border-radius:3px; }
-  .tune-ov .bx i { width:22px; height:22px; right:-11px; bottom:-11px; }
   .tune-opt { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin:10px 0 12px; }
   @media (max-width:760px) { .tune-opt { grid-template-columns:1fr; } }
   .tune-opt > div { background:#f6f8fc; border-radius:12px; padding:12px 14px; display:flex; flex-direction:column; gap:6px; }
@@ -168,9 +161,6 @@
   .tune-tag b { display:inline-block; width:12px; height:12px; border-radius:3px; }
   .tune-tag input { flex:1; min-width:0; padding:7px 10px; border:1px solid var(--line); border-radius:8px; font:inherit; }
   .tune-tag button { padding:5px 10px; font-size:13px; }
-  .tune-num td, .tune-num th { padding:5px 6px; text-align:center; vertical-align:middle; }
-  .tune-num input { width:72px; padding:5px 6px; border:1px solid var(--line); border-radius:8px; font:inherit; text-align:right; }
-  .tune-num b { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:6px; }
   .subnav { display:flex; gap:6px; margin:-6px 0 14px; flex-wrap:wrap; }
   .subnav button { padding:8px 16px; border-radius:20px; }
   .subnav button.on { background:var(--blue); border-color:var(--blue); color:#fff; font-weight:700; }
@@ -198,8 +188,8 @@
         <p class="what">IPTV에 송출할 파일이나 링크를 주면 AI가 알아서 만들어줘요.<br>직접 송출순서와 기간 등을 조정하고 IPTV가 꺼지면 알려줍니다.</p>
         <div class="tiles">
           <button data-go="req"><svg viewBox="0 0 96 96"><path d="M20 40h12l30-16v48L32 56H20z" fill="#ffe9a8" stroke="#1f2933" stroke-width="2.5" stroke-linejoin="round"/><rect x="14" y="40" width="10" height="16" rx="2" fill="#fff" stroke="#1f2933" stroke-width="2.5"/><path d="M30 56l6 18h8l-4-17" fill="#cfe9fb" stroke="#1f2933" stroke-width="2.5" stroke-linejoin="round"/><path d="M70 36c5 3 5 21 0 24M76 30c9 6 9 30 0 36" fill="none" stroke="#1f2933" stroke-width="2.5" stroke-linecap="round"/></svg><b>홍보요청</b><small>게시판·링크·파일 맡기기</small></button>
-          <button data-go="tpl"><svg viewBox="0 0 96 96"><rect x="14" y="18" width="62" height="48" rx="4" fill="#cfe9fb" stroke="#1f2933" stroke-width="2.5"/><rect x="14" y="18" width="62" height="9" fill="#9fd3f5" stroke="#1f2933" stroke-width="2.5"/><circle cx="31" cy="40" r="6" fill="#ffe27a" stroke="#1f2933" stroke-width="2.2"/><path d="M18 62l18-14 12 9 12-12 14 13" fill="none" stroke="#1f2933" stroke-width="2.5" stroke-linejoin="round"/><path d="M62 54l20-20 6 6-20 20-9 3z" fill="#ffc6c6" stroke="#1f2933" stroke-width="2.5" stroke-linejoin="round"/></svg><b>템플릿관리</b><small>TV 화면 디자인</small></button>
           <button data-go="wait"><svg viewBox="0 0 96 96"><rect x="20" y="14" width="50" height="66" rx="4" fill="#fff" stroke="#1f2933" stroke-width="2.5"/><rect x="34" y="9" width="22" height="10" rx="3" fill="#cfe9fb" stroke="#1f2933" stroke-width="2.5"/><path d="M29 33l4 4 7-8M29 49l4 4 7-8" fill="none" stroke="#ef6464" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M46 34h16M46 50h16M29 66h22" stroke="#1f2933" stroke-width="2.5" stroke-linecap="round"/><circle cx="70" cy="68" r="15" fill="#b8ecd8" stroke="#1f2933" stroke-width="2.5"/><path d="M66 61v14l11-7z" fill="#1f2933"/></svg><b>송출관리</b><small>승인·순서·기간</small><span class="n" id="nWaitHome" style="display:none"></span></button>
+          <button data-go="tpl"><svg viewBox="0 0 96 96"><rect x="14" y="18" width="62" height="48" rx="4" fill="#cfe9fb" stroke="#1f2933" stroke-width="2.5"/><rect x="14" y="18" width="62" height="9" fill="#9fd3f5" stroke="#1f2933" stroke-width="2.5"/><circle cx="31" cy="40" r="6" fill="#ffe27a" stroke="#1f2933" stroke-width="2.2"/><path d="M18 62l18-14 12 9 12-12 14 13" fill="none" stroke="#1f2933" stroke-width="2.5" stroke-linejoin="round"/><path d="M62 54l20-20 6 6-20 20-9 3z" fill="#ffc6c6" stroke="#1f2933" stroke-width="2.5" stroke-linejoin="round"/></svg><b>템플릿관리</b><small>TV 화면 디자인</small></button>
           <button data-go="tv"><svg viewBox="0 0 96 96"><path d="M36 14l12 12 12-12" fill="none" stroke="#1f2933" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="12" y="26" width="72" height="48" rx="6" fill="#ffd6d6" stroke="#1f2933" stroke-width="2.5"/><rect x="19" y="33" width="50" height="34" rx="3" fill="#fff" stroke="#1f2933" stroke-width="2.2"/><circle cx="76" cy="40" r="3" fill="#1f2933"/><circle cx="76" cy="50" r="3" fill="#1f2933"/><path d="M30 74l-4 8M66 74l4 8" stroke="#1f2933" stroke-width="2.5" stroke-linecap="round"/><path d="M33 50h22M33 58h14" stroke="#0f8c7e" stroke-width="3" stroke-linecap="round"/></svg><b>TV관리</b><small>켜짐 확인·TV 추가</small></button>
         </div>
       </div>
@@ -228,15 +218,15 @@
   <nav id="topnav" style="display:none">
     <button data-tab="home" class="gohome">🏠 처음</button>
     <button data-tab="req">(1) 홍보요청</button>
-    <button data-tab="tpl">(2) 템플릿관리</button>
-    <button data-tab="wait" data-grp="send">(3) 송출관리 <span class="n" id="nWait" style="display:none"></span></button>
+    <button data-tab="wait" data-grp="send">(2) 송출관리 <span class="n" id="nWait" style="display:none"></span></button>
+    <button data-tab="tpl">(3) 템플릿관리</button>
     <button data-tab="tv">(4) TV관리</button>
   </nav>
   <div class="subnav" id="sendNav" style="display:none">
     <button data-tab="wait">승인대기</button><button data-tab="live">지금 송출중</button><button data-tab="prog">TV별 순서·시간</button>
   </div>
 
-  <!-- (1) 템플릿관리 -->
+  <!-- (3) 템플릿관리 -->
   <div class="subnav" id="tplNav" style="display:none">
     <button data-sub="list">템플릿 목록</button><button data-sub="make">템플릿 생성</button>
   </div>
@@ -254,7 +244,7 @@
           <div><div class="preview" id="aPrev"></div><p class="hint">미리보기 (예시 문구)</p></div>
           <div class="f"><label>템플릿 이름</label><input type="text" id="aName" placeholder="예: 진로취업 겨울 테마">
             <button class="primary" id="aSave" style="width:100%;margin-top:12px">이 템플릿 저장</button>
-            <p class="hint">위치가 조금 어긋나면 저장 후 템플릿 목록의 [세부조정]에서 고칠 수 있어요.</p></div>
+            <p class="hint">저장한 뒤 템플릿 목록의 [세부조정]에서 보여줄 항목과 태그를 고를 수 있어요.</p></div>
         </div>
       </div>
       <div class="mk"><h3>방법 2. 직접 만들기</h3>
@@ -273,8 +263,8 @@
       </div>
     </div>
 
-    <div class="card" id="tpl-tune" style="display:none"><button id="uBack" style="padding:6px 12px;font-size:13px;margin-right:8px">← 템플릿 목록</button><b>📐 세부조정: <span id="uTitle"></span></b> <span class="hint">— 상자를 끌어서 옮기고, 오른쪽 아래 동그라미를 끌어서 크기를 바꾸세요</span>
-      <div class="hint" style="margin:4px 0 0">칸의 자리와 크기만 정하면 글씨는 글 양에 맞춰 자동으로 맞춰져요. 글씨를 조금 키우거나 줄이려면 송출관리에서 바꾸세요.</div>
+    <div class="card" id="tpl-tune" style="display:none"><b>📐 세부조정: <span id="uTitle"></span></b>
+      <div class="hint" style="margin:4px 0 0">보여줄 항목과 태그만 고르면 자리와 글씨 크기는 자동으로 맞춰져요.</div>
       <div class="tune-key" id="uKey" style="margin:8px 0"></div>
       <div class="tune-opt">
         <div><b>한 화면에 보여줄 홍보 수</b>
@@ -284,11 +274,11 @@
           <div id="uTags"></div>
           <button id="uTagAdd" style="align-self:flex-start">+ 태그추가</button></div>
       </div>
-      <div class="tune-wrap"><div class="preview" id="uPrev"></div><div class="tune-ov" id="uOv"></div></div>
+      <div class="preview" id="uPrev"></div>
       <div class="row" style="margin-top:12px;align-items:flex-end">
         <div style="flex:1" id="uNameBox"><label class="hint" style="display:block;margin:0 0 4px">기본 템플릿은 그대로 두고 새 이름으로 저장돼요</label><input type="text" id="uName"></div>
         <button id="uReset">처음대로</button>
-        <button class="primary" id="uSave">조정한 대로 저장</button>
+        <button class="primary" id="uSave">저장</button>
       </div>
     </div>
   </section>
@@ -310,7 +300,7 @@
       <textarea id="text" placeholder="예: 제목은 눈에 띄게 하고, 마감기간 디데이 알림을 해줘."></textarea>
       <label>템플릿 선택</label>
       <div class="rtpl" id="rTpl"></div>
-      <p class="hint" style="margin:4px 0 0">고르지 않으면 우리 부서가 쓰는 템플릿으로 만들어요. PPT·영상은 화면 가득 나와서 템플릿이 들어가지 않고, 학교 포털 글은 부서 템플릿으로 만들어져요.</p>
+      <p class="hint" style="margin:4px 0 0">고르지 않으면 우리 부서가 쓰는 템플릿으로 만들어요. PPT·영상은 화면 가득 나와서 템플릿이 들어가지 않아요.</p>
       <button class="primary" id="goBtn" style="width:100%;margin-top:14px;padding:14px;font-size:18px">AI에게 맡기기</button>
       <p class="hint">AI가 슬라이드 초안을 만들어 승인대기로 보냅니다. 실제 송출은 항상 [승인]을 눌러야 시작돼요. 파일·주소 없이 「취업캠프 송출 내려 줘」처럼 문장만 쓰면 명령으로 알아듣습니다.</p>
       <ul class="steps" id="steps" style="display:none"></ul>
@@ -334,6 +324,11 @@
       <div class="seg" id="wMode"><button data-m="recent" class="on">최근 며칠 이내 글</button><button data-m="open">진행중·모집중인 글만</button></div>
       <div class="wopt" id="wRecentRow" style="display:flex;margin:8px 0 0"><span>최근</span><input type="number" id="wRecent" value="7" min="1" max="90"><span>일 이내에 올라온 글을 홍보</span></div>
       <p class="hint" id="wOpenHint" style="display:none;margin:8px 0 0">마감일이 아직 안 지난 글만 홍보해요. 마감일을 찾을 수 없는 글은 빼요.</p>
+      <label>템플릿 선택</label>
+      <div class="rtpl" id="wTpl"></div>
+      <label>슬라이드당 홍보 건수</label>
+      <div class="seg" id="wPer"><button data-v="1" class="on">1개</button><button data-v="2">2개</button><button data-v="3">3개</button><button data-v="4">4개</button></div>
+      <p class="hint" style="margin:8px 0 0">고른 건수대로 위 그림이 바뀌어요. 등록한 뒤에도 아래 목록의 [설정]에서 바꿀 수 있어요.</p>
       <button class="primary" id="aBtn" style="width:100%;margin-top:14px;padding:14px;font-size:18px">자동 홍보 등록</button>
       <ul class="steps" id="aSteps" style="display:none"></ul>
       <div class="answer" id="aAnswer" style="display:none"></div>
@@ -344,7 +339,7 @@
     </div>
   </section>
 
-  <!-- (3) 송출관리: 승인대기 -->
+  <!-- (2) 송출관리: 승인대기 -->
   <section id="tab-wait" style="display:none">
     <div class="bulk" id="bulk"><label><input type="checkbox" id="pickAll" class="pick"> 전체 선택</label>
       <span id="pickN" class="hint" style="margin:0">0건 선택</span>
@@ -354,12 +349,12 @@
     <details class="card"><summary><b>AI가 TV에 맞지 않다고 거른 글</b> <span class="hint">(최근 7일, 잘못 걸렀으면 되살릴 수 있어요)</span></summary><div id="skipList"></div></details>
   </section>
 
-  <!-- (3) 송출관리: 지금 송출중 -->
+  <!-- (2) 송출관리: 지금 송출중 -->
   <section id="tab-live" style="display:none">
     <div id="liveList"></div>
   </section>
 
-  <!-- (3) 송출관리: TV별 순서·시간 -->
+  <!-- (2) 송출관리: TV별 순서·시간 -->
   <section id="tab-prog" style="display:none">
     <div class="card"><b>어느 TV를 편성할까요?</b>
       <div class="tvchips" id="progTvs" style="margin-top:8px"></div>
@@ -422,11 +417,11 @@ function logout() {
   SESSION++;
   try { localStorage.removeItem('tvh-code'); } catch (e) {}
   CODE = ''; USER = STATE = FILE = PENDING = AUTO = TFILE = PROG = null; TVS = []; TEMPLATES = []; PROG_TV = '';
-  ['waitList', 'liveList', 'skipList', 'srcList', 'tvList', 'progTvs', 'progBody', 'draft', 'deptList', 'logList', 'fileName', 'rTpl'].forEach(function (id) { $(id).innerHTML = ''; });
+  ['waitList', 'liveList', 'skipList', 'srcList', 'tvList', 'progTvs', 'progBody', 'draft', 'deptList', 'logList', 'fileName', 'rTpl', 'wTpl'].forEach(function (id) { $(id).innerHTML = ''; });
   ['steps', 'answer', 'aSteps', 'aAnswer', 'aBox', 'tAutoMsg'].forEach(function (id) { $(id).style.display = 'none'; });
   ['link', 'text', 'file', 'aLink', 'wName', 'aName', 'tAuto', 'tName', 'tFile', 'tvCode', 'tvName', 'tvPlace', 'dName', 'dMail', 'dTv', 'dCode', 'code'].forEach(function (id) { $(id).value = ''; });
   document.querySelectorAll('#app button').forEach(function (b) { b.disabled = false; });
-  $('pickAll').checked = false; $('who').textContent = ''; TPLSUB = 'list'; REQTPL = ''; tab('home');
+  $('pickAll').checked = false; $('who').textContent = ''; TPLSUB = 'list'; REQTPL = ''; AUTOTPL = ''; setWPer(1); tab('home');
   $('app').style.display = 'none'; $('adminBox').style.display = 'none'; $('outBtn').style.display = 'none'; $('login').style.display = ''; $('loginBtn').disabled = false; $('code').focus();
 }
 $('outBtn').onclick = logout;
@@ -543,7 +538,7 @@ $('goBtn').onclick = function () {
   stepsShow(0, 'AI가 내용을 읽고 있어요');
   var tick = setTimeout(function () { stepsShow(1, '날짜·대상·장소를 뽑고 있어요'); }, 2500);
   (FILE ? readFile(FILE) : Promise.resolve(null)).then(function (f) {
-    return call('apiUpload', CODE, { files: f ? [f] : [], url: link, request: text, template: reqTpl() });
+    return call('apiUpload', CODE, { files: f ? [f] : [], url: link, request: text, template: reqTpl(REQTPL) });
   }).then(function (card) {
     clearTimeout(tick);
     if (card.kind === 'login') {                    // 로그인 게시판: 사무실 PC 수집기에 맡김
@@ -554,7 +549,7 @@ $('goBtn').onclick = function () {
     $('steps').innerHTML = card.steps.map(function (s) { return '<li class="done">' + esc(s.name) + ' — ' + esc(s.msg) + ' <span class="hint">(' + (s.ms / 1000).toFixed(1) + '초)</span></li>'; }).join('');
     FILE = null; $('file').value = ''; $('fileName').textContent = ''; $('link').value = ''; $('text').value = ''; REQTPL = ''; drawReqTpl();
     if (card.status === '승인대기') { refresh().then(function () { tab('wait'); focusCard(card.id); toast('초안을 승인대기로 보냈어요'); }); }
-    else { $('answer').style.display = ''; $('answer').textContent = 'TV 송출에 맞지 않아 제외했어요: ' + card.reason + '\n(잘못 판단했다면 (3) 송출관리 → 승인대기 아래 "AI가 거른 글"에서 되살릴 수 있어요)'; refresh(); }
+    else { $('answer').style.display = ''; $('answer').textContent = 'TV 송출에 맞지 않아 제외했어요: ' + card.reason + '\n(잘못 판단했다면 (2) 송출관리 → 승인대기 아래 "AI가 거른 글"에서 되살릴 수 있어요)'; refresh(); }
   }).catch(function (e) { clearTimeout(tick); $('steps').style.display = 'none'; err(e); })
     .then(function () { $('goBtn').disabled = false; });
 };
@@ -568,11 +563,14 @@ function setWMode(m) {
   $('wOpenHint').style.display = m === 'open' ? '' : 'none';
 }
 document.querySelectorAll('#wMode button').forEach(function (b) { b.onclick = function () { setWMode(b.dataset.m); }; });
+var WPER = 1, AUTOTPL = '';
+function setWPer(n) { WPER = n; document.querySelectorAll('#wPer button').forEach(function (b) { b.classList.toggle('on', +b.dataset.v === n); }); }
+document.querySelectorAll('#wPer button').forEach(function (b) { b.onclick = function () { setWPer(+b.dataset.v); drawReqTpl(); }; });
 $('aBtn').onclick = function () {
   var link = $('aLink').value.trim(), btn = this;
   if (!/^https?:\/\//.test(link)) return toast('게시판 주소(https://…)를 넣어 주세요');
   var name = $('wName').value.trim() || (function () { try { return new URL(link).hostname.replace(/^www\./, ''); } catch (e) { return '게시판'; } })();
-  var opt = { time: $('wTime').value, days: $('wDays').value, recent: +$('wRecent').value || 7, mode: WMODE };
+  var opt = { time: $('wTime').value, days: $('wDays').value, recent: +$('wRecent').value || 7, mode: WMODE, template: AUTOTPL, per: WPER };
   btn.disabled = true;
   $('aSteps').style.display = ''; $('aSteps').innerHTML = '<li class="now">' + '게시판 목록을 읽고, ' + (opt.mode === 'open' ? '진행중·모집중인 글' : '최근 ' + opt.recent + '일 글') + '을 초안으로 만들고 있어요 (글이 많으면 2~3분)' + '</li>';
   call('apiWatch', CODE, link, name, '', opt).then(function (r) {
@@ -581,7 +579,7 @@ $('aBtn').onclick = function () {
     a.innerHTML = (r.kind === 'login' ? '🔒 ' : r.kind === 'exists' ? 'ℹ ' : '✓ ') + esc(r.message) +
       (r.latest && r.latest.length ? '<div class="hint" style="margin-top:6px">찾은 최신 글: ' + r.latest.map(function (p) { return esc(p.title) + (p.date ? ' (' + esc(p.date.slice(5)) + ')' : ''); }).join(' · ') + '</div>' : '');
     if (r.id) a.innerHTML += '<div style="margin-top:8px"><button class="primary" onclick="boardAuto(\'' + r.id + '\',true)">이 게시판 승인하고 자동 송출 시작</button></div>';
-    $('aLink').value = ''; $('wName').value = '';
+    $('aLink').value = ''; $('wName').value = ''; AUTOTPL = ''; setWPer(1); drawReqTpl();
     var n = (r.cards || []).filter(function (c) { return c.status === '승인대기'; }).length;
     refresh().then(function () { if (n) { a.innerHTML += '<div style="margin-top:8px"><button onclick="tab(\'wait\')">먼저 승인대기에서 ' + n + '건 확인하기</button></div>'; } });
   }).catch(function (e) { $('aSteps').style.display = 'none'; err(e); }).then(function () { btn.disabled = false; });
@@ -708,23 +706,26 @@ function drawSources(list) {
   $('srcList').innerHTML = (list || []).filter(function (x) { return x.status === '사용' || x.status === '1회'; }).map(function (x) {
     return '<div class="src"><span class="chip ' + (x.type === '로그인' ? '' : 'on') + '">' + (x.type === '로그인' ? '🔒 포털' : '공개') + (x.status === '1회' ? ' · 1회 요청' : '') + '</span><div class="body"><b>' + esc(x.name) + '</b> ' +
       '<span class="chip">' + esc(x.days + ' ' + x.time + ' · ' + (x.mode === 'open' ? '진행중만' : '최근 ' + x.recent + '일')) + '</span>' +
+      (x.status === '사용' ? '<span class="chip">' + esc((tplById(x.template) ? tplById(x.template).name : '부서 템플릿') + (x.per ? ' · ' + x.per + '개씩' : '')) + '</span>' : '') +
       (x.auto ? '<span class="chip on">자동 송출 중</span> ' : '<span class="chip">글마다 승인</span> ') +
       '<span class="meta">' + esc(x.lastChecked ? String(x.lastChecked).slice(5, 16) + ' · ' : '') + esc(x.lastResult || '') + '</span><div class="u">' + esc(x.url) + '</div>' +
       '<div class="wopt" id="we-' + x.id + '" style="margin-left:0"><input type="time" step="900" value="' + esc(x.time) + '">' +
         '<select><option value="평일"' + (x.days === '평일' ? ' selected' : '') + '>평일만</option><option value="매일"' + (x.days === '매일' ? ' selected' : '') + '>매일</option></select>' +
         '<select class="wm" onchange="wmChange(this)"><option value="recent"' + (x.mode !== 'open' ? ' selected' : '') + '>최근</option><option value="open"' + (x.mode === 'open' ? ' selected' : '') + '>진행중·모집중만</option></select>' +
         '<span' + (x.mode === 'open' ? ' style="display:none"' : '') + '><input type="number" min="1" max="90" value="' + esc(x.recent) + '"> 일</span>' +
+        '<select class="wt" title="템플릿"><option value="">부서 템플릿</option>' + TEMPLATES.map(function (t) { return '<option value="' + esc(t.id) + '"' + (t.id === x.template ? ' selected' : '') + '>' + esc(t.name) + '</option>'; }).join('') + '</select>' +
+        '<select class="wp" title="슬라이드당 홍보 건수">' + (x.per ? '' : '<option value="">건수: 템플릿대로</option>') + [1, 2, 3, 4].map(function (n) { return '<option value="' + n + '"' + (n === x.per ? ' selected' : '') + '>슬라이드당 ' + n + '개</option>'; }).join('') + '</select>' +
         '<button class="primary" style="padding:5px 12px" onclick="saveWatch(\'' + x.id + '\')">저장</button></div></div>' +
       (x.status !== '사용' ? '' : x.auto ? '<button style="padding:4px 10px;font-size:13px" onclick="boardAuto(\'' + x.id + '\',false)">글마다 승인으로</button>'
         : '<button class="primary" style="padding:4px 10px;font-size:13px" onclick="boardAuto(\'' + x.id + '\',true)">이 게시판 승인</button>') +
-      '<button style="padding:4px 10px;font-size:13px" onclick="var e=document.getElementById(\'we-' + x.id + '\');e.style.display=e.style.display===\'flex\'?\'none\':\'flex\'">시각·기간</button>' +
+      '<button style="padding:4px 10px;font-size:13px" onclick="var e=document.getElementById(\'we-' + x.id + '\');e.style.display=e.style.display===\'flex\'?\'none\':\'flex\'">설정</button>' +
       '<button class="danger" style="padding:4px 10px;font-size:13px" onclick="stopWatch(\'' + x.id + '\')">중지</button></div>';
   }).join('') || '<p class="hint">아직 없어요.</p>';
 }
 function wmChange(sel) { sel.nextElementSibling.style.display = sel.value === 'open' ? 'none' : ''; }
 function saveWatch(id) {
   var e = $('we-' + id), i = e.querySelectorAll('input'), sel = e.querySelectorAll('select');
-  var opt = { time: i[0].value, days: sel[0].value, recent: +i[1].value, mode: sel[1].value };
+  var opt = { time: i[0].value, days: sel[0].value, recent: +i[1].value, mode: sel[1].value, template: e.querySelector('.wt').value, per: e.querySelector('.wp').value };
   call('apiUpdateWatch', CODE, id, opt).then(function (s) { draw(s); toast('바꿨어요: ' + opt.days + ' ' + opt.time + ', ' + (opt.mode === 'open' ? '진행중·모집중인 글만' : '최근 ' + opt.recent + '일')); }).catch(err);
 }
 function boardAuto(id, on) {
@@ -737,22 +738,32 @@ function boardAuto(id, on) {
 }
 function stopWatch(id) { if (!confirm('이 게시판 자동 확인을 멈출까요?')) return; call('apiStopWatch', CODE, id).then(function (s) { draw(s); toast('멈췄어요'); }).catch(err); }
 
-/* 건별 홍보의 템플릿 고르기 (안 고르면 부서 템플릿) */
-var REQTPL = '', REQKEY = '';
-function reqTpl() { return tplById(REQTPL) ? REQTPL : tplById(USER.defaultTemplate) ? USER.defaultTemplate : 'cnu_notice'; }
-function drawReqTpl() {
-  var box = $('rTpl'), key = JSON.stringify(TEMPLATES), now = reqTpl();
-  if (key !== REQKEY || !box.children.length) {       // 템플릿이 바뀌었을 때만 새로 그린다
-    REQKEY = key; box.innerHTML = '';
+/* 건별·자동 홍보의 템플릿 고르기 (안 고르면 부서 템플릿). 자동 홍보는 고른 건수대로 미리 보여 준다 */
+var REQTPL = '';
+function reqTpl(v) { return tplById(v) ? v : tplById(USER.defaultTemplate) ? USER.defaultTemplate : 'cnu_notice'; }
+function sampleItem(def, n) {
+  var it = Object.assign({}, SAMPLE, { template: def, image: BASE + 'img/sample_poster.png' });
+  if (!(n > 1)) return it;
+  return { kind: '묶음', template: def, group: [it.title, '신입생 멘토링 참가자 모집', '기업 채용설명회 안내', '현장실습 신청 안내'].slice(0, n).map(function (t, i) { return Object.assign({}, it, { id: 's' + i, title: t }); }) };
+}
+function drawStrip(box, picked, n, pick) {
+  var key = n + JSON.stringify(TEMPLATES), now = reqTpl(picked);
+  if (box._key !== key || !box.children.length) {     // 템플릿이나 건수가 바뀌었을 때만 새로 그린다
+    var left = box.scrollLeft; box._key = key; box.innerHTML = '';
     TEMPLATES.forEach(function (t) {
       var b = document.createElement('button'); b.type = 'button'; b.dataset.t = t.id;
       b.innerHTML = '<div class="preview"></div><span>' + esc(t.name) + '</span>';
-      b.onclick = function () { REQTPL = t.id; drawReqTpl(); };
+      b.onclick = function () { pick(t.id); drawReqTpl(); };
       box.appendChild(b);
-      lazyPreview(b.querySelector('.preview'), Object.assign({}, SAMPLE, { template: t.def, image: BASE + 'img/sample_poster.png' }));
+      lazyPreview(b.querySelector('.preview'), sampleItem(t.def, n));
     });
+    box.scrollLeft = left;
   }
   [].forEach.call(box.children, function (b) { b.classList.toggle('on', b.dataset.t === now); });
+}
+function drawReqTpl() {
+  drawStrip($('rTpl'), REQTPL, 1, function (id) { REQTPL = id; });
+  drawStrip($('wTpl'), AUTOTPL, WPER, function (id) { AUTOTPL = id; });
 }
 
 var TPLSUB = 'list', NEWTPL = '';
@@ -846,169 +857,73 @@ function aShow() { $('aBox').style.display = ''; preview($('aPrev'), Object.assi
   };
 })();
 
-/* 세부조정 — 제목·내용·태그·포스터·QR(+직접 넣은 태그)을 끌어서 옮기고 크기 바꾸기. 체크를 끄면 그 요소는 안 보임 */
-var TUNE = { id: '', box: {}, hide: {}, tags: [], per: 1, orig: null };
-var TKEYS = [['titleArea', '제목', '#a8834f', 'title'], ['area', '내용', '#0f8c7e', 'body'], ['tagArea', '태그', '#7c3aed', 'tag'],
-             ['posterArea', '포스터', '#ef6464', 'poster'], ['qrArea', 'QR코드', '#2563eb', 'qr']];
-var TVIS = TKEYS.filter(function (k) { return k[3] !== 'tag'; });      // 켜고 끄는 것: 제목·내용·포스터·QR코드 (+ D-day). 태그는 직접 추가한 것만
-var TAGC = '#db2777', DDC = '#e53935';
+/* 세부조정 — 보여줄 항목(제목·내용·포스터·QR·D-day), 태그, 한 화면 홍보 수. 자리는 slide.js 가 자동으로 정한다 */
+var TUNE = { id: '', hide: {}, tags: [], per: 1, dday: true, orig: '' };
+var TVIS = [['제목', 'title'], ['내용', 'body'], ['포스터', 'poster'], ['QR코드', 'qr']];
 function tuneDef(t) {
   if (!t) return {};
   if (t.builtin) { var b = window.Slide && Slide.BUILTIN[t.id]; return b ? Object.assign({}, b) : {}; }
   return Object.assign({}, t.def);
 }
-function r1(v) { return Math.round(v * 10) / 10; }
-function measure() {                         // 지금 그려진 미리보기에서 각 요소의 실제 자리(%)를 잰다
-  var sl = $('uPrev').querySelector('.sl'); if (!sl) return {};
-  var R = sl.getBoundingClientRect(), out = {};
-  function rect(el) { if (!el || !el.offsetParent) return null; var r = el.getBoundingClientRect(); return r.width ? r : null; }
-  function pct(r) { return r ? { x: r1((r.left - R.left) / R.width * 100), y: r1((r.top - R.top) / R.height * 100), w: r1(r.width / R.width * 100), h: r1(r.height / R.height * 100) } : null; }
-  function union(a, b) { if (!a) return b; if (!b) return a; var l = Math.min(a.left, b.left), t = Math.min(a.top, b.top);
-    return { left: l, top: t, width: Math.max(a.right, b.right) - l, height: Math.max(a.bottom, b.bottom) - t, right: Math.max(a.right, b.right), bottom: Math.max(a.bottom, b.bottom) }; }
-  out.titleArea = pct(rect(sl.querySelector('.sl-tbox')) || rect(sl.querySelector('.sl-title')));
-  out.area = pct(union(rect(sl.querySelector('.sl-lines')), rect(sl.querySelector('.sl-meta'))) || rect(sl.querySelector('.sl-panel')));
-  out.tagArea = pct(rect(sl.querySelector('.sl-gbox')) || rect(sl.querySelector('.sl-badges')));
-  out.posterArea = pct(rect(sl.querySelector('.sl-poster')));
-  out.qrArea = pct(rect(sl.querySelector('.sl-qbox')) || rect(sl.querySelector('.sl-qr .q')));
-  return out;
+function tuneVal() {                         // 저장할 값. 자동 분류 태그("프로그램" 등)는 끄고 직접 추가한 태그만 쓴다
+  return { hide: Object.assign({}, TUNE.hide, { tag: 1 }), tags: TUNE.tags.filter(function (g) { return g.text.trim(); }).map(function (g) { return { text: g.text.trim() }; }),
+           dday: !!TUNE.dday, perSlide: TUNE.per === 1 ? '' : String(TUNE.per) };
 }
-function tuneTpl() {
-  var t = tuneDef(tplById(TUNE.id)), b = TUNE.box;
-  TKEYS.forEach(function (k) { var v = b[k[0]]; if (v) t[k[0]] = { x: v.x, y: v.y, w: v.w, h: v.h }; });
-  t.hide = Object.assign({}, TUNE.hide, { tag: 1 });
-  t.tags = TUNE.tags.map(function (g) { return Object.assign({}, g); });
-  t.perSlide = TUNE.per; delete t.qrUrl;
-  t.dday = !!TUNE.dday; t.ddayArea = Object.assign({}, b.ddayArea);
-  if (!t.titleColor) t.titleColor = t.color || '';
-  t.layout = 'custom';
-  return t;
-}
-function tuneRender(first) {
-  var it = Object.assign({}, SAMPLE, { template: first ? tuneDef(tplById(TUNE.id)) : tuneTpl() });
-  it.image = BASE + 'img/sample_poster.png';
-  var n = first ? 1 : +TUNE.per || 1;
-  if (n > 1) {
-    var g = []; for (var i = 0; i < n; i++) g.push(Object.assign({}, it, { id: 's' + i, title: i ? ['신입생 멘토링 참가자 모집', '기업 채용설명회 안내', '현장실습 신청 안내'][i - 1] : it.title, image: it.image }));
-    it = { kind: '묶음', group: g, template: it.template };
-  }
-  $('uOv').style.display = n > 1 ? 'none' : '';
-  $('uPerHint').textContent = n > 1 ? '여러 개일 때는 글마다 제목이 따로 나오고, 내용·포스터 칸을 합친 자리에 나눠 담아요. 자리를 바꾸려면 [1개]로 놓고 조정하세요.' : '';
-  preview($('uPrev'), it);
-}
+function tuneRender() { preview($('uPrev'), sampleItem(Object.assign(tuneDef(tplById(TUNE.id)), tuneVal()), TUNE.per)); }
+function tuneKeep() { TUNE.orig = JSON.stringify({ hide: TUNE.hide, tags: TUNE.tags, per: TUNE.per, dday: TUNE.dday }); }
 function tuneOpen() {
-  if (!TUNE.id || !tplById(TUNE.id)) TUNE.id = USER.defaultTemplate || 'cnu_notice';
-  if (!tplById(TUNE.id)) TUNE.id = (TEMPLATES[0] || {}).id;
-  $('uTitle').textContent = tplById(TUNE.id).name;
-  $('uBack').onclick = function () { tplSub('list'); };
-  $('uReset').onclick = function () { var o = JSON.parse(JSON.stringify(TUNE.orig)); TUNE.box = o.box; TUNE.hide = o.hide; TUNE.tags = o.tags; TUNE.per = o.per; TUNE.dday = o.dday; tuneAll(); };
+  if (!tplById(TUNE.id)) TUNE.id = reqTpl('');
+  var t = tplById(TUNE.id), d = tuneDef(t), h = d.hide || {};
+  $('uTitle').textContent = t.name;
+  $('uNameBox').style.visibility = t.builtin ? 'visible' : 'hidden';
+  $('uName').value = t.builtin ? t.name + ' (조정)' : t.name;
+  TUNE.per = d.perSlide === 'auto' ? 4 : (+d.perSlide >= 2 && +d.perSlide <= 4 ? +d.perSlide : 1);
+  TUNE.hide = Object.assign({}, h);
+  TUNE.tags = (d.tags || []).slice(0, 4).map(function (g) { return { text: String(g.text || '') }; });
+  TUNE.dday = d.tagArea || h.tag ? !!d.dday : true;       // 세부조정을 한 번도 안 한 템플릿은 모두 켜진 상태로 시작
+  tuneKeep();
+  $('uReset').onclick = function () { Object.assign(TUNE, JSON.parse(TUNE.orig)); tuneAll(); };
   $('uPer').querySelectorAll('button').forEach(function (b) { b.onclick = function () { TUNE.per = +b.dataset.v; tuneOpts(); tuneRender(); }; });
   $('uTagAdd').onclick = function () {
     if (TUNE.tags.length >= 4) return toast('태그는 4개까지 넣을 수 있어요');
-    var n = TUNE.tags.length;
-    TUNE.tags.push({ text: '', x: 4 + n * 15, y: 4, w: 13, h: 6 });
-    tuneTagList(); tuneBoxes();
-    var ins = $('uTags').querySelectorAll('input'); if (ins.length) ins[ins.length - 1].focus();
+    TUNE.tags.push({ text: '' }); tuneTagList();
+    var ins = $('uTags').querySelectorAll('input'); ins[ins.length - 1].focus();
   };
   $('uSave').onclick = tuneSave;
-  tuneLoad();
+  tuneAll();
 }
-function tuneLoad() {
-  var t = tplById(TUNE.id);
-  $('uNameBox').style.visibility = t.builtin ? 'visible' : 'hidden';
-  $('uName').value = t.builtin ? t.name + ' (조정)' : t.name;
-  var d0 = tuneDef(t);
-  TUNE.per = d0.perSlide === 'auto' ? 4 : (+d0.perSlide >= 2 && +d0.perSlide <= 4 ? +d0.perSlide : 1);
-  TUNE.hide = Object.assign({}, d0.hide || {});
-  TUNE.tags = (d0.tags || []).slice(0, 4).map(function (g) { return Object.assign({}, g); });
-  TUNE.dday = d0.tagArea ? !!d0.dday : true;              // 세부조정을 한 번도 안 한 템플릿은 모두 켜진 상태로 시작
-  var def0 = Object.assign({}, d0, { hide: {}, tags: [], dday: false });   // 끈 요소도 자리를 재려고 다 켜고 그린다
-  var it = Object.assign({}, SAMPLE, { template: def0, image: BASE + 'img/sample_poster.png' });
-  $('uOv').style.display = '';
-  preview($('uPrev'), it);
-  var tok = TUNE.tok = (TUNE.tok || 0) + 1;
-  setTimeout(function () {                   // 미리보기를 그린 뒤 실제 자리를 재서 상자로 만든다
-    if (tok !== TUNE.tok) return;            // 그새 다른 템플릿을 골랐으면 버림
-    var m = measure(), b = {};
-    var dflt = { titleArea: { x: 5, y: 5, w: 50, h: 12 }, area: { x: 50, y: 20, w: 45, h: 55 }, tagArea: { x: 50, y: 12, w: 30, h: 6 },
-                 posterArea: { x: 5, y: 20, w: 38, h: 70 }, qrArea: { x: 84, y: 66, w: 10, h: 17.8 } };
-    TKEYS.forEach(function (k) { b[k[0]] = d0[k[0]] && d0[k[0]].w > 0 && k[0] !== 'area' ? Object.assign({}, d0[k[0]]) : (m[k[0]] || dflt[k[0]]); });
-    if (d0.area && d0.area.w > 0 && d0.titleArea && d0.tagArea) b.area = Object.assign({}, d0.area);   // 이미 나눠서 저장한 템플릿은 저장값 그대로
-    b.ddayArea = d0.ddayArea && d0.ddayArea.w > 0 ? Object.assign({}, d0.ddayArea) : { x: b.tagArea.x, y: b.tagArea.y, w: 11, h: Math.max(5.5, Math.min(7, b.tagArea.h)) };   // 분류 태그가 있던 자리
-    if (!d0.tagArea && d0.area && d0.area.w > 0) {           // 처음 조정하는 템플릿: 글자 자리 안에 D-day(위)·내용·QR(오른쪽 아래)을 안 겹치게 나눠 놓는다
-      var A = d0.area, q = Math.min(10, A.w * .28);
-      b.ddayArea = { x: A.x, y: A.y, w: 11, h: 6.5 };
-      b.qrArea = { x: r1(A.x + A.w - q), y: r1(A.y + A.h - q * 16 / 9), w: r1(q), h: r1(q * 16 / 9) };
-      b.area = { x: A.x, y: r1(A.y + 8.5), w: r1(A.w - q - 1.5), h: r1(A.h - 8.5) };
-    }
-    TUNE.box = b;
-    TUNE.orig = JSON.parse(JSON.stringify({ box: TUNE.box, hide: TUNE.hide, tags: TUNE.tags, per: TUNE.per, dday: TUNE.dday }));
-    tuneAll();
-  }, 150);
-}
-function tuneAll() { tuneOpts(); tuneTagList(); tuneRender(); tuneBoxes(); }
+function tuneAll() { tuneOpts(); tuneTagList(); tuneRender(); }
 function tuneOpts() {
   $('uPer').querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', String(TUNE.per) === b.dataset.v); });
+  $('uPerHint').textContent = TUNE.per > 1 ? '글마다 제목이 따로 나오고, 태그는 칸들 위에 한 줄로 모여요.' : '';
   $('uKey').innerHTML = TVIS.map(function (k) {
-    return '<label><input type="checkbox" data-h="' + k[3] + '"' + (TUNE.hide[k[3]] ? '' : ' checked') + '><b style="background:' + k[2] + '"></b>' + k[1] + '</label>';
-  }).join('') + '<label><input type="checkbox" data-d="1"' + (TUNE.dday ? ' checked' : '') + '><b style="background:' + DDC + '"></b>D-day</label>';
-  $('uKey').querySelectorAll('input[data-h]').forEach(function (c) { c.onchange = function () { if (c.checked) delete TUNE.hide[c.dataset.h]; else TUNE.hide[c.dataset.h] = 1; tuneRender(); tuneBoxes(); }; });
-  $('uKey').querySelector('input[data-d]').onchange = function () { TUNE.dday = this.checked; tuneRender(); tuneBoxes(); };
+    return '<label><input type="checkbox" data-h="' + k[1] + '"' + (TUNE.hide[k[1]] ? '' : ' checked') + '>' + k[0] + '</label>';
+  }).join('') + '<label><input type="checkbox" data-d="1"' + (TUNE.dday ? ' checked' : '') + '>D-day</label>';
+  $('uKey').querySelectorAll('input[data-h]').forEach(function (c) { c.onchange = function () { if (c.checked) delete TUNE.hide[c.dataset.h]; else TUNE.hide[c.dataset.h] = 1; tuneRender(); }; });
+  $('uKey').querySelector('input[data-d]').onchange = function () { TUNE.dday = this.checked; tuneRender(); };
 }
 function tuneTagList() {
   $('uTagAdd').style.display = TUNE.tags.length >= 4 ? 'none' : '';
   $('uTags').innerHTML = TUNE.tags.map(function (g, i) {
-    return '<div class="tune-tag"><b style="background:' + TAGC + '"></b><span>태그' + (i + 1) + '</span><input type="text" maxlength="7" placeholder="6글자까지 (예: #진로취업센터)" value="' + esc(g.text) + '" data-i="' + i + '">' +
+    return '<div class="tune-tag"><span>태그' + (i + 1) + '</span><input type="text" maxlength="7" placeholder="6글자까지 (예: #진로취업센터)" value="' + esc(g.text) + '" data-i="' + i + '">' +
       '<button class="danger" data-i="' + i + '">삭제</button></div>';
   }).join('');
   $('uTags').querySelectorAll('input').forEach(function (inp) {
-    inp.oninput = function () { var v = inp.value, lim = v.charAt(0) === '#' ? 7 : 6; if (v.length > lim) inp.value = v = v.slice(0, lim); TUNE.tags[+inp.dataset.i].text = v; clearTimeout(inp._t); inp._t = setTimeout(function () { tuneRender(); tuneBoxes(); }, 300); };
+    inp.oninput = function () { var v = inp.value, lim = v.charAt(0) === '#' ? 7 : 6; if (v.length > lim) inp.value = v = v.slice(0, lim); TUNE.tags[+inp.dataset.i].text = v; clearTimeout(inp._t); inp._t = setTimeout(tuneRender, 200); };
   });
-  $('uTags').querySelectorAll('button').forEach(function (b) { b.onclick = function () { TUNE.tags.splice(+b.dataset.i, 1); tuneTagList(); tuneRender(); tuneBoxes(); }; });
-}
-function tuneBoxes() {
-  var ov = $('uOv'); ov.innerHTML = '';
-  var list = TVIS.filter(function (k) { return !TUNE.hide[k[3]]; }).map(function (k) { return { v: TUNE.box[k[0]], name: k[1], color: k[2], sq: k[0] === 'qrArea' }; });
-  TUNE.tags.forEach(function (g, i) { list.push({ v: g, name: '태그' + (i + 1) + (g.text ? ' ' + g.text : ''), color: TAGC }); });
-  if (TUNE.dday) list.push({ v: TUNE.box.ddayArea, name: 'D-day', color: DDC });
-  list.forEach(function (e) {
-    var v = e.v, d = document.createElement('div');
-    d.className = 'bx'; d.style.borderColor = e.color;
-    d.innerHTML = '<span style="background:' + e.color + '">' + esc(e.name) + '</span><i style="border-color:' + e.color + '"></i>';
-    function pos() { d.style.left = v.x + '%'; d.style.top = v.y + '%'; d.style.width = v.w + '%'; d.style.height = v.h + '%'; }
-    pos(); ov.appendChild(d);
-    d.onpointerdown = function (ev) {
-      ev.preventDefault(); var R = ov.getBoundingClientRect(), sx = ev.clientX, sy = ev.clientY, o = { x: v.x, y: v.y, w: v.w, h: v.h };
-      var resize = ev.target.tagName === 'I';
-      ov.appendChild(d);                       // 잡은 상자를 맨 위로
-      d.setPointerCapture(ev.pointerId);
-      d.onpointermove = function (m) {
-        var dx = (m.clientX - sx) / R.width * 100, dy = (m.clientY - sy) / R.height * 100;
-        if (resize) {
-          v.w = r1(Math.max(3, Math.min(100 - o.x, o.w + dx)));
-          v.h = e.sq ? r1(v.w * 16 / 9) : r1(Math.max(3, Math.min(100 - o.y, o.h + dy)));
-        } else { v.x = r1(Math.max(0, Math.min(100 - o.w, o.x + dx))); v.y = r1(Math.max(0, Math.min(100 - o.h, o.y + dy))); }
-        pos();
-      };
-      d.onpointerup = function () { d.onpointermove = null; d.onpointerup = null; tuneRender(); };
-    };
-  });
+  $('uTags').querySelectorAll('button').forEach(function (b) { b.onclick = function () { TUNE.tags.splice(+b.dataset.i, 1); tuneTagList(); tuneRender(); }; });
 }
 function tuneSave() {
-  var t = tplById(TUNE.id), def = tuneTpl(), btn = $('uSave');
-  var areas = { area: def.area, posterArea: def.posterArea || null, titleArea: def.titleArea || null, titleColor: def.titleColor || '', qrArea: def.qrArea || null,
-                tagArea: def.tagArea || null, tags: def.tags, hide: def.hide, dday: def.dday, ddayArea: def.ddayArea, perSlide: TUNE.per === 1 ? '' : String(TUNE.per), qrUrl: '' };
+  var t = tplById(TUNE.id), v = tuneVal(), btn = $('uSave'), p;
   btn.disabled = true;
-  var p;
   if (t.builtin) {
     var name = $('uName').value.trim(); if (!name) { btn.disabled = false; return toast('새 템플릿 이름을 넣어 주세요'); }
     var b = Slide.BUILTIN[t.id];
-    p = call('apiSaveTemplate', CODE, Object.assign({ name: name, base: b.base, color: b.color, accent: b.accent, layout: 'custom', bgColor: b.bgColor || '', bgId: b.bg }, areas))
+    p = call('apiSaveTemplate', CODE, Object.assign({ name: name, base: b.base, color: b.color, accent: b.accent, layout: 'custom', bgColor: b.bgColor || '', bgId: b.bg,
+                                                      area: b.area, posterArea: b.posterArea, titleArea: b.titleArea, titleColor: b.titleColor || '' }, v))
       .then(function (l) { afterSave(l, name); });
   } else {
-    p = call('apiUpdateTemplate', CODE, t.id, areas).then(function (l) {
-      TEMPLATES = l; TUNE.orig = JSON.parse(JSON.stringify({ box: TUNE.box, hide: TUNE.hide, tags: TUNE.tags, per: TUNE.per, dday: TUNE.dday }));
-      toast('「' + t.name + '」 자리를 저장했어요. TV에도 바로 반영돼요.');
-    });
+    p = call('apiUpdateTemplate', CODE, t.id, v).then(function (l) { TEMPLATES = l; tuneKeep(); drawReqTpl(); toast('「' + t.name + '」 템플릿을 저장했어요. TV에도 곧 반영돼요.'); });
   }
   p.catch(err).then(function () { btn.disabled = false; });
 }
@@ -1111,7 +1026,7 @@ function drawProg(p) {
   c1.innerHTML = '<b>① ' + esc(p.tv) + ' 에서 보여줄 홍보물</b> <span class="hint">체크한 것만 이 TV에 나옵니다</span><div class="onlist"></div>' +
     '<p class="hint">TV 화면 주소: <a href="' + BASE + '?tv=' + encodeURIComponent(p.tv) + '" target="_blank">' + BASE + '?tv=' + esc(p.tv) + '</a></p>';
   var ol = c1.querySelector('.onlist');
-  if (!items.length) ol.innerHTML = '<p class="hint">송출 중인 홍보물이 없어요. ② 승인대기에서 먼저 승인하세요.</p>';
+  if (!items.length) ol.innerHTML = '<p class="hint">송출 중인 홍보물이 없어요. (2) 송출관리 → 승인대기에서 먼저 승인하세요.</p>';
   items.forEach(function (it) {
     var l = document.createElement('label');
     l.innerHTML = '<input type="checkbox" class="pick" data-on="' + esc(it.id) + '"' + (it.on ? ' checked' : '') + '><div class="preview"></div><div><b>' + esc(it.title) + '</b><div class="meta">' +

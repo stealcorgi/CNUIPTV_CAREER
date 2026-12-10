@@ -40,7 +40,7 @@
   var DEBUG = qs.has('debug');
   var SAMPLE = qs.has('sample') || !CFG.API_URL;
   var CACHE_KEY = 'tv-playlist-' + TV;
-  var VERSION = '2026.12.10c';
+  var VERSION = '2026.12.10d';
   if (qs.get('tv')) try { localStorage.setItem('tv-code', TV); } catch (e) {}
 
   var stage = document.getElementById('stage');
@@ -110,14 +110,14 @@
     function pushAll(arr, secs) {
       var by = {}, order = [];
       arr.forEach(function (it) {
-        if (!it.board || !boards[it.board]) return push(it, secs);
+        if (!it.board || !boards[it.board] && !(+it.per > 1)) return push(it, secs);   // 한 화면에 여러 건인 게시판 글은 승인 방식과 상관없이 모은다
         if (!by[it.board]) { by[it.board] = []; order.push(it.board); }
         by[it.board].push(it);
       });
       order.forEach(function (b) {
         var g = by[b].sort(function (x, y) { var p = x.noDue ? '9' : x.end || '9', q = y.noDue ? '9' : y.end || '9'; return p < q ? -1 : p > q ? 1 : 0; });
         var R = Slide.LIST_ROWS || 8, pages = Math.ceil(g.length / R);
-        if (g.length > 1) for (var i = 0; i < pages; i++)
+        if (boards[b] && g.length > 1) for (var i = 0; i < pages; i++)
           out.push({ kind: '목록', id: b + '-' + i, title: boards[b].name, updated: boards[b].updated, group: g.slice(i * R, i * R + R), from: i * R + 1,
                      total: g.length, page: i + 1, pages: pages, template: g[0].template, seconds: 15 });
         g.forEach(function (it) { push(it, secs); });
@@ -137,15 +137,17 @@
   /* 템플릿이 '한 화면에 2·4개'면 이어지는 같은 템플릿 홍보물을 한 화면으로 묶는다.
      '알아서'는 이어지는 건수에 맞춰 4개씩, 남으면 2개씩, 1개면 혼자 */
   function tkey(t) { return typeof t === 'string' ? t : JSON.stringify(t || ''); }
+  function per(it) { return +it.per || Slide.perSlide(it.template); }       // 자동 홍보 게시판에서 정한 건수가 템플릿 설정보다 먼저
+  function gkey(it) { return tkey(it.template) + '|' + (+it.per ? it.per + it.board : ''); }
   function group(list) {
     var out = [], i = 0;
-    function plain(it) { return it.kind !== '슬라이드' && it.kind !== '영상' && it.kind !== '목록' && window.Slide && Slide.perSlide(it.template) !== 1; }
+    function plain(it) { return it.kind !== '슬라이드' && it.kind !== '영상' && it.kind !== '목록' && window.Slide && per(it) !== 1; }
     while (i < list.length) {
       var it = list[i];
       if (!plain(it)) { out.push(it); i++; continue; }
-      var run = [it], k = tkey(it.template), seen = {}; seen[it.id] = 1;
-      for (var j = i + 1; j < list.length && plain(list[j]) && tkey(list[j].template) === k && !seen[list[j].id]; j++) { run.push(list[j]); seen[list[j].id] = 1; }
-      var p = Slide.perSlide(it.template);
+      var run = [it], k = gkey(it), seen = {}; seen[it.id] = 1;
+      for (var j = i + 1; j < list.length && plain(list[j]) && gkey(list[j]) === k && !seen[list[j].id]; j++) { run.push(list[j]); seen[list[j].id] = 1; }
+      var p = per(it);
       while (run.length) {
         var n = p === 'auto' ? (run.length >= 4 ? 4 : run.length >= 2 ? 2 : 1) : p;
         var g = run.splice(0, n);

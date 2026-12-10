@@ -281,7 +281,7 @@ function apiUpload(code, payload) {
   var input = { source: '콘솔 올리기', dept: u.dept || '진로취업', by: u.name, files: files,
                 body: payload.text || '', url: payload.url || '', tvs: u.defaultTv || '', template: payload.template ? okTpl_(payload.template) : u.defaultTemplate || '',
                 request: payload.request || '' };
-  if (payload.url && !files.length && isLoginUrl_(payload.url)) return queueLoginUrl_(u, payload.url, payload.text || payload.request);
+  if (payload.url && !files.length && isLoginUrl_(payload.url)) return queueLoginUrl_(u, payload.url, payload.text || payload.request, input.template);
   if (payload.url && !files.length) {
     var page = readLink_(payload.url);
     if (page.error) throw new Error(page.error);
@@ -379,8 +379,9 @@ function ingestBatch_(items) {
   readAll_('content').forEach(function (c) { if (c['원문키']) seen[c['원문키']] = 1; });
   var depts = {};
   readAll_('dept').forEach(function (d) { depts[d['부서']] = d; });
-  var srcs = {};                                    // 로그인 게시판: 수집기는 이름만 보내므로 부서+이름으로 찾는다
-  readAll_('source').forEach(function (s) { if (s['방식'] === '로그인' && s['상태'] === '사용') srcs[s['부서'] + '|' + s['이름']] = s; });
+  var srcs = {}, once = {};                                    // 로그인 게시판: 수집기는 이름만 보내므로 부서+이름으로 찾는다
+  readAll_('source').forEach(function (s) { if (s['방식'] === '로그인' && s['상태'] === '사용') srcs[s['부서'] + '|' + s['이름']] = s;
+    else if (s['방식'] === '로그인' && s['상태'] === '1회') { once[s['부서'] + '|' + s['이름']] = s; once[s['주소']] = s; } });   // 건별 홍보로 맡긴 포털 글
   items.forEach(function (it) {
     var key = it.key || it.url;
     if (!key || seen[key]) { skipped++; return; }
@@ -390,9 +391,10 @@ function ingestBatch_(items) {
         return Utilities.newBlob(Utilities.base64Decode(im.data), im.mime || 'image/jpeg', 'poster' + i);
       });
       var d = depts[it.dept || '진로취업'] || {}, sr = srcs[(it.dept || '진로취업') + '|' + (it.board || '')] || {};
+      var one = once[it.url] || once[(it.dept || '진로취업') + '|' + (it.board || '')];
       var card = analyze_({ source: '포털 ' + (it.board || ''), board: it.board, dept: it.dept || '진로취업', key: key,
                             sourceId: sr.ID || '', auto: sr['자동송출'] === 'Y', url: it.url, title: it.title, body: (it.posted ? '[게시일] ' + it.posted + '\n' : '') + (it.body || ''),
-                            files: files, tvs: it.tvs || d['기본TV'] || '', template: d['기본템플릿'] || '', openOnly: !!it.open });
+                            files: files, tvs: it.tvs || d['기본TV'] || '', template: srcTpl_(sr.ID ? sr : one, d), openOnly: !!it.open });
       made.push(card);
     } catch (e) { failed.push(key); log_('수집', '', key + ' 오류: ' + e, '', '', '실패'); }
   });
@@ -608,20 +610,22 @@ function pickPosts_(url, rows) {
 
 /* ---------- 로그인 게시판: 사무실 PC 수집기와 주고받기 ---------- */
 /* 올리기에서 로그인 주소를 받으면: 지우지 않고 '1회' 요청으로 남겨 두면 수집기가 10분 안에 읽어 승인대기로 올린다 */
-function queueLoginUrl_(u, url, text) {
+function queueLoginUrl_(u, url, text, tpl) {
   var dept = u.dept || '진로취업', d = {};
   readAll_('dept').forEach(function (x) { if (x['부서'] === dept) d = x; });
   var dup = null;
   readAll_('source').forEach(function (s) { if (s['주소'] === url && s['상태'] === '1회') dup = s; });
-  if (!dup) {
+  sourceHead_();
+  if (dup) update_('source', dup._row, { '템플릿': tpl || '' });
+  else {
     append_('source', { 'ID': 'Q' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss'), '부서': dept, '이름': '올리기 요청' + (text ? ': ' + String(text).slice(0, 20) : ''),
                         '주소': url, '방식': '로그인', 'TV': u.defaultTv || d['기본TV'] || '', '상태': '1회', '본글목록': '[]',
-                        '마지막결과': '사무실 PC 수집기 대기 중', '연속실패': 0, '등록시각': now_(), '확인시각': '', '요일': '매일', '최근일수': 21 });
+                        '마지막결과': '사무실 PC 수집기 대기 중', '연속실패': 0, '등록시각': now_(), '확인시각': '', '요일': '매일', '최근일수': 21, '템플릿': tpl || '' });
     log_('올리기', '', u.name + ' 로그인 주소 → 수집기 요청: ' + url, '', '', '대기');
   }
   return { kind: 'login', message: '학교 로그인이 필요한 주소예요. 사무실 PC 수집기가 포털에 로그인된 상태로 10분 안에 읽어서 승인대기로 올려 드려요.\n' +
            '· 글 하나 주소면 그 글을, 게시판 목록 주소면 최근 3주 이내 글(최대 10건)을 초안으로 만듭니다.\n' +
-           '· 진행 상황은 ⑤ 게시판·템플릿 탭 목록에서 볼 수 있어요. 포털 로그인이 풀려 있으면 "포털 로그인 필요" 알림을 드려요.' };
+           '· 진행 상황은 (1) 홍보요청 → 자동 홍보 아래 목록에서 볼 수 있어요. 포털 로그인이 풀려 있으면 "포털 로그인 필요" 알림을 드려요.' };
 }
 
 /* 지금 확인할 로그인 게시판 목록 (수집기가 10분마다 받아 감) */
@@ -666,9 +670,13 @@ function sourcesFor_(u) {
   return readAll_('source').filter(function (s) { return u.role === 'admin' || s['부서'] === u.dept; }).map(function (s) {
     var o = watchOpt_({ time: s['확인시각'], days: s['요일'], recent: s['최근일수'] });
     return { id: s.ID, name: s['이름'], url: s['주소'], type: s['방식'], dept: s['부서'], status: s['상태'], tvs: s['TV'],
-             lastChecked: s['마지막확인'], lastResult: s['마지막결과'], time: o.time, days: o.days, recent: o.recent, mode: o.mode, auto: s['자동송출'] === 'Y' };
+             lastChecked: s['마지막확인'], lastResult: s['마지막결과'], time: o.time, days: o.days, recent: o.recent, mode: o.mode, auto: s['자동송출'] === 'Y',
+             template: s['템플릿'] || '', per: +s['건수'] || 0 };
   });
 }
+
+/* 게시판에서 고른 템플릿. 안 골랐으면 부서 템플릿 */
+function srcTpl_(s, d) { return s && s['템플릿'] ? okTpl_(s['템플릿']) : (d && d['기본템플릿']) || ''; }
 
 /* 확인 시각·요일·범위 정리: 시각은 15분 단위, 기간은 1~90일. 범위는 최근 N일(recent) 또는 진행중·모집중(open) */
 function watchOpt_(o) {
@@ -682,6 +690,7 @@ function watchOpt_(o) {
            mode: open ? 'open' : 'recent',
            span: open ? 60 : r,                                   // 진행중 모드: 최근 60일 글 중 마감 전인 것만
            store: open ? '진행중' : r,                            // 시트 '최근일수' 칸에 저장하는 값
+           tpl: o.template ? okTpl_(o.template) : '', per: +o.per >= 1 && +o.per <= 4 ? Math.round(+o.per) : '',     // 게시판 템플릿·슬라이드당 건수
            label: open ? '진행중·모집중인 글' : '최근 ' + r + '일 이내 글' };
 }
 
@@ -696,13 +705,14 @@ function apiWatch(code, url, name, tvs, opt) {
   var dept = u.dept || '진로취업', d = {};
   readAll_('dept').forEach(function (x) { if (x['부서'] === dept) d = x; });
   tvs = tvs || u.defaultTv || d['기본TV'] || '';
+  sourceHead_();
   var id = 'S' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss');
   var when = o.days + ' ' + o.time + ', ' + o.label;
 
   if (isLoginUrl_(url)) {                           // 로그인 게시판은 주소로 알아서 판단 (사람이 고를 필요 없음)
     append_('source', { 'ID': id, '부서': dept, '이름': name || '포털 게시판', '주소': url, '방식': '로그인', 'TV': tvs, '상태': '사용',
                         '본글목록': '[]', '마지막결과': '사무실 PC 수집기가 확인 예정', '연속실패': 0, '등록시각': now_(),
-                        '확인시각': o.time, '요일': o.days, '최근일수': o.store });
+                        '확인시각': o.time, '요일': o.days, '최근일수': o.store, '템플릿': o.tpl, '건수': o.per });
     log_('게시판 등록', '', u.name + ' 로그인 게시판 등록: ' + url + ' (' + when + ')', '', '', '로그인');
     return { kind: 'login', message: '학교 포털 게시판이라 사무실 PC 수집기가 ' + when + '을 확인해서 승인대기로 올려 드려요.' };
   }
@@ -717,7 +727,7 @@ function apiWatch(code, url, name, tvs, opt) {
       var page = readLink_(p.url);
       if (page.error) return;
       cards.push(analyze_({ source: '게시판 ' + (name || ''), dept: dept, url: p.url, key: p.url, title: p.title,
-                            body: page.text, files: page.images || [], imageUrls: page.imageUrls || [], sourceId: id, tvs: tvs, template: d['기본템플릿'] || '', openOnly: o.mode === 'open' }));
+                            body: page.text, files: page.images || [], imageUrls: page.imageUrls || [], sourceId: id, tvs: tvs, template: o.tpl || d['기본템플릿'] || '', openOnly: o.mode === 'open' }));
     } catch (e) { log_('게시판 등록', '', p.url + ' 오류: ' + e, '', '', '실패'); }
   });
   // 이번에 못 만든 기간 내 글(10건 초과)은 '본 글'로 치지 않아 다음 확인 때 이어서 만든다
@@ -727,7 +737,7 @@ function apiWatch(code, url, name, tvs, opt) {
   append_('source', { 'ID': id, '부서': dept, '이름': name || '게시판', '주소': url, '방식': '공개', 'TV': tvs, '상태': '사용',
                       '본글목록': JSON.stringify(seen), '마지막확인': now_(),
                       '마지막결과': '등록: 글 ' + posts.length + '개, 기간 내 ' + inRange.length + '건 → 초안 ' + waits + '건', '연속실패': 0, '등록시각': now_(),
-                      '확인시각': o.time, '요일': o.days, '최근일수': o.store });
+                      '확인시각': o.time, '요일': o.days, '최근일수': o.store, '템플릿': o.tpl, '건수': o.per });
   log_('게시판 등록', '', u.name + ' 공개 게시판 등록: ' + url + ' (글 ' + posts.length + '개, ' + when + ')', '', '', '사용');
   return { kind: 'public', id: id, waits: waits, count: posts.length, latest: posts.slice(0, 5), cards: cards,
            message: '게시글 ' + posts.length + '개를 찾았어요. ' + (o.mode === 'open' ? '최근 60일 글 ' : '최근 ' + o.recent + '일 이내 글은 ') + inRange.length + '건이고, ' +
@@ -736,12 +746,23 @@ function apiWatch(code, url, name, tvs, opt) {
                     '. 앞으로 ' + o.days + ' ' + o.time + '마다 새 글을 확인합니다.' };
 }
 
-/* 확인 시각·요일·기간 바꾸기 */
-function apiUpdateWatch(code, id, opt) {
+/* 확인 시각·요일·기간·템플릿·건수 바꾸기. 템플릿을 바꾸면 이 게시판의 승인대기·송출중 글도 같이 바뀐다 */
+function apiUpdateWatch(code, id, opt) { return locked_(function () { return apiUpdateWatch_(code, id, opt); }); }
+function apiUpdateWatch_(code, id, opt) {
   var u = auth_(code), hit = null, o = watchOpt_(opt);
   readAll_('source').forEach(function (s) { if (s.ID === id) hit = s; });
   if (!hit || (u.role !== 'admin' && hit['부서'] !== u.dept)) throw new Error('게시판을 찾을 수 없습니다');
-  update_('source', hit._row, { '확인시각': o.time, '요일': o.days, '최근일수': o.store });
+  var ch = { '확인시각': o.time, '요일': o.days, '최근일수': o.store };
+  sourceHead_();
+  if (opt && opt.per !== undefined) ch['건수'] = o.per;
+  if (opt && opt.template !== undefined && o.tpl !== String(hit['템플릿'] || '')) {
+    ch['템플릿'] = o.tpl;
+    var d = readAll_('dept').filter(function (x) { return x['부서'] === hit['부서']; })[0], t = o.tpl || (d && d['기본템플릿']) || APP.DEFAULT_TEMPLATE;
+    readAll_('content').forEach(function (c) {
+      if (c['수집원'] === id && (c['상태'] === APP.STATUS.WAIT || c['상태'] === APP.STATUS.LIVE) && c['템플릿'] !== t) update_('content', c._row, { '템플릿': t });
+    });
+  }
+  update_('source', hit._row, ch);
   log_('게시판 설정', '', u.name + ' ' + hit['이름'] + ' → ' + o.days + ' ' + o.time + ', ' + o.label, '', '', '변경');
   return apiState(code);
 }
@@ -806,7 +827,7 @@ function watchBoards() {
           if (page.error) throw new Error(page.error);
           var d = depts[s['부서']] || {};
           made.push(analyze_({ source: '게시판 ' + s['이름'], dept: s['부서'], url: p.url, key: p.url, title: p.title,
-                               body: page.text, files: page.images || [], imageUrls: page.imageUrls || [], sourceId: s.ID, auto: s['자동송출'] === 'Y', tvs: s['TV'], template: d['기본템플릿'] || '', openOnly: o.mode === 'open' }));
+                               body: page.text, files: page.images || [], imageUrls: page.imageUrls || [], sourceId: s.ID, auto: s['자동송출'] === 'Y', tvs: s['TV'], template: srcTpl_(s, d), openOnly: o.mode === 'open' }));
           keys[p.url] = 1; n++; seen.push(p.url);
         } catch (e) { bad++; retryLater_(seen, p.url); log_('게시판 확인', '', p.url + ' 오류: ' + e, '', '', '실패'); }
       });

@@ -20,7 +20,7 @@ var APP = {
               '적합', '판단이유', '확인필요', '근거', '등록시각', '승인시각', '처리자', '수정횟수', '프롬프트버전', '토큰수', '템플릿', '형식', '미디어', 'QR주소', '꾸밈', '수집원'],
     tv:      ['코드', '이름', '위치', '부서', '마지막신호', '상태', '알림보냄', '플레이어버전'],
     dept:    ['부서', '담당메일', '접속코드', '자동승인', '기본TV', '기본템플릿'],
-    source:  ['ID', '부서', '이름', '주소', '방식', 'TV', '상태', '본글목록', '마지막확인', '마지막결과', '연속실패', '등록시각', '확인시각', '요일', '최근일수', '자동송출'],
+    source:  ['ID', '부서', '이름', '주소', '방식', 'TV', '상태', '본글목록', '마지막확인', '마지막결과', '연속실패', '등록시각', '확인시각', '요일', '최근일수', '자동송출', '템플릿', '건수'],
     template:['ID', '이름', '부서', '기반', '배경', '글자색', '강조색', '배치', '등록시각', '영역', '포스터영역', '바탕색', 'AI판단', '제목영역', '제목색', 'QR영역', 'QR주소', '공지수', '태그영역', '태그', '숨김', 'D데이'],
     program: ['TV', '순서', '종류', '콘텐츠ID', '반복', '표시초', '시작시각', '끝시각', '요일'],
     log:     ['시각', '단계', '콘텐츠ID', '내용', '소요ms', '토큰수', '결과'],
@@ -258,12 +258,15 @@ function playlist_(code, ver) {
   var d = today_(), key = ['pl', cache.get('plgen') || '0', d, code].join('|'), hit = cache.get(key);
   if (hit) return JSON.parse(hit);
   // 시작일이 안 된 예약 송출도 같이 보낸다: 인터넷이 끊겨도 플레이어가 시작일에 맞춰 튼다(index.html live()에서 시작일 검사)
-  var items = [], tmap = templateMap_();
+  var items = [], tmap = templateMap_(), per = {};
+  readAll_('source').forEach(function (s) { if (+s['건수']) per[s.ID] = +s['건수']; });   // 게시판마다 정한 슬라이드당 건수
   readAll_('content').forEach(function (c) {
     if (c['상태'] !== APP.STATUS.LIVE) return;
     if (!tvMatch_(c['TV'], code)) return;
     if (c['송출종료'] && c['송출종료'] < d) return;
-    items.push(toSlide_(c, tmap));
+    var it = toSlide_(c, tmap);
+    if (per[it.board]) it.per = per[it.board];
+    items.push(it);
   });
   var out = { tv: { code: code, name: tv['이름'] }, items: items, boards: autoBoards_(), program: programFor_(code), updated: now_() };
   try { cache.put(key, JSON.stringify(out), 300); } catch (e) {}          // 100KB를 넘으면 캐시 없이
@@ -318,10 +321,10 @@ function templateMap_() {
   return m;
 }
 
-/* 직접 넣은 태그(최대 4개, 글자 6자)와 끈 요소 정리 */
+/* 직접 넣은 태그(최대 4개, 글자 6자, 자리는 화면에서 자동)와 끈 요소 정리 */
 function tagsJson_(a) {
-  var l = (a || []).filter(function (g) { return g && String(g.text || '').trim() && +g.w > 0; }).slice(0, 4).map(function (g) {
-    return { text: (function (t) { return t.charAt(0) === '#' ? t.slice(0, 7) : t.slice(0, 6); })(String(g.text).trim()), x: +g.x || 0, y: +g.y || 0, w: +g.w, h: +g.h || 6 };
+  var l = (a || []).filter(function (g) { return g && String(g.text || '').trim(); }).slice(0, 4).map(function (g) {
+    return { text: (function (t) { return t.charAt(0) === '#' ? t.slice(0, 7) : t.slice(0, 6); })(String(g.text).trim()) };
   });
   return l.length ? JSON.stringify(l) : '';
 }
@@ -489,7 +492,7 @@ function apiSaveTemplate(code, t) {
                         '영역': t.area ? JSON.stringify(t.area) : '', '포스터영역': t.posterArea ? JSON.stringify(t.posterArea) : '',
                         'AI판단': t.reason || '', '제목영역': t.titleArea ? JSON.stringify(t.titleArea) : '', '제목색': t.titleColor || '',
                         'QR영역': t.qrArea ? JSON.stringify(t.qrArea) : '', 'QR주소': t.qrUrl || '', '공지수': t.perSlide || '',
-                        '태그영역': t.tagArea ? JSON.stringify(t.tagArea) : '', '태그': tagsJson_(t.tags), '숨김': hideJson_(t.hide), 'D데이': t.dday && t.ddayArea ? JSON.stringify(t.ddayArea) : '' });
+                        '태그영역': t.tagArea ? JSON.stringify(t.tagArea) : '', '태그': tagsJson_(t.tags), '숨김': hideJson_(t.hide), 'D데이': t.dday ? DDAY_ON_ : '' });
   log_('템플릿', '', u.name + ' 템플릿 추가: ' + t.name, '', '', '완료');
   return templatesFor_(u);
 }
@@ -499,19 +502,16 @@ function contentHead_() { var h = APP.TABS.content; cols_(sheet_('content'), h.l
 function sourceHead_() { var h = APP.TABS.source; cols_(sheet_('source'), h.length).getRange(1, 1, 1, h.length).setValues([h]); }
 function tplHead_() { var h = APP.TABS.template; cols_(sheet_('template'), h.length).getRange(1, 1, 1, h.length).setValues([h]); }
 
-/* 세부조정: 글자 칸·포스터·제목·QR 자리 바꾸기 (값은 화면 대비 %) */
+/* 세부조정: 보여줄 항목·태그·한 화면 홍보 수만 바꾼다. 자리는 화면에서 자동으로 정하므로 저장된 영역은 건드리지 않는다 */
+var DDAY_ON_ = '{"on":1}';
 function apiUpdateTemplate(code, id, a) { return locked_(function () { return apiUpdateTemplate_(code, id, a); }); }
 function apiUpdateTemplate_(code, id, a) {
   var u = auth_(code), hit = null;
   readAll_('template').forEach(function (t) { if (t.ID === id) hit = t; });
   if (!hit || (u.role !== 'admin' && hit['부서'] !== u.dept)) throw new Error('고칠 수 없는 템플릿입니다');
-  function js(v) { return v && v.w > 0 ? JSON.stringify(v) : ''; }
   tplHead_();
-  update_('template', hit._row, { '배치': 'custom', '영역': js(a.area), '포스터영역': js(a.posterArea), '제목영역': js(a.titleArea),
-                                  '제목색': a.titleColor || hit['제목색'] || '', 'QR영역': js(a.qrArea),
-                                  'QR주소': a.qrUrl || '', '공지수': a.perSlide || '',
-                                  '태그영역': js(a.tagArea), '태그': tagsJson_(a.tags), '숨김': hideJson_(a.hide), 'D데이': a.dday ? js(a.ddayArea) : '' });
-  log_('템플릿', '', u.name + ' 템플릿 자리 조정: ' + hit['이름'], '', '', '완료');
+  update_('template', hit._row, { '공지수': a.perSlide || '', '태그': tagsJson_(a.tags), '숨김': hideJson_(a.hide), 'D데이': a.dday ? hit['D데이'] || DDAY_ON_ : '' });
+  log_('템플릿', '', u.name + ' 템플릿 세부조정: ' + hit['이름'], '', '', '완료');
   return templatesFor_(u);
 }
 
