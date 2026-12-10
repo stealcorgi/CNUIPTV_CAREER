@@ -265,23 +265,23 @@ function apiUpload(code, payload) {
   var u = auth_(code);
   var url = String(payload.url || '').trim();
   var yt = url.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{11})/);
-  if (yt) return addVideo_(u, { youtube: yt[1] }, url, payload.text);
-  if (/\.(mp4|webm)(\?|$)/i.test(url)) return addVideo_(u, { video: url }, url, payload.text);
+  if (yt) return addVideo_(u, { youtube: yt[1] }, url, payload.text, payload.request);
+  if (/\.(mp4|webm)(\?|$)/i.test(url)) return addVideo_(u, { video: url }, url, payload.text, payload.request);
   var vf = (payload.files || []).filter(function (f) { return /^video\//.test(f.mime) || /\.(mp4|webm)$/i.test(f.name); })[0];
   if (vf) {                                         // 영상 파일: 드라이브에 두고 TV가 videoPart_ 로 받아 재생 (드라이브 주소는 다른 사이트의 <video> 에서 막힌다)
     var vid = savePoster_(Utilities.newBlob(Utilities.base64Decode(vf.data), vf.mime, vf.name), vf.name);
-    return addVideo_(u, { file: vid }, '', payload.text || vf.name.replace(/\.\w+$/, ''));
+    return addVideo_(u, { file: vid }, '', payload.text || vf.name.replace(/\.\w+$/, '').slice(0, 39), payload.request);
   }
   var gs = url.match(/docs\.google\.com\/presentation\/d\/([\w-]+)/);
   var ppt = (payload.files || []).filter(function (f) { return /\.(pptx?|ppsx?)$/i.test(f.name) || /presentation|powerpoint/i.test(f.mime); })[0];
-  if (ppt || gs) return addSlides_(u, ppt ? Utilities.newBlob(Utilities.base64Decode(ppt.data), ppt.mime, ppt.name) : null, gs ? gs[1] : '', payload.text);
+  if (ppt || gs) return addSlides_(u, ppt ? Utilities.newBlob(Utilities.base64Decode(ppt.data), ppt.mime, ppt.name) : null, gs ? gs[1] : '', payload.text, payload.request);
   var files = (payload.files || []).map(function (f) {
     return Utilities.newBlob(Utilities.base64Decode(f.data), f.mime, f.name);
   });
   var input = { source: '콘솔 올리기', dept: u.dept || '진로취업', by: u.name, files: files,
                 body: payload.text || '', url: payload.url || '', tvs: u.defaultTv || '', template: payload.template || u.defaultTemplate || '',
                 request: payload.request || '' };
-  if (payload.url && !files.length && isLoginUrl_(payload.url)) return queueLoginUrl_(u, payload.url, payload.text);
+  if (payload.url && !files.length && isLoginUrl_(payload.url)) return queueLoginUrl_(u, payload.url, payload.text || payload.request);
   if (payload.url && !files.length) {
     var page = readLink_(payload.url);
     if (page.error) throw new Error(page.error);
@@ -902,7 +902,7 @@ function firstPageImage_(blob) {
 /* ================= 송출 방식 ② PPT 슬라이드 ③ 영상 ================= */
 
 /* PPT(또는 구글 슬라이드 주소) → 장마다 그림으로 저장 → 첫 장을 AI가 읽어 제목·기간을 채운 초안 */
-function addSlides_(u, blob, slidesId, text) {
+function addSlides_(u, blob, slidesId, text, request) {
   var t0 = Date.now(), made = '';
   if (blob) {
     var f = Drive.Files.create({ name: APP.PREFIX + '변환_' + blob.getName(), mimeType: 'application/vnd.google-apps.presentation',
@@ -920,7 +920,7 @@ function addSlides_(u, blob, slidesId, text) {
   } finally { if (made) DriveApp.getFileById(made).setTrashed(true); }
   if (!ids.length) throw new Error('슬라이드를 읽지 못했어요');
   var first = DriveApp.getFileById(ids[0]).getBlob();
-  var card = analyze_({ source: '콘솔 올리기 (PPT ' + ids.length + '장)', dept: u.dept || '진로취업', by: u.name, files: [first], imageId: ids[0],
+  var card = analyze_({ source: '콘솔 올리기 (PPT ' + ids.length + '장)', dept: u.dept || '진로취업', by: u.name, files: [first], imageId: ids[0], request: request || '',
                         body: (text || '') + '\n(PPT 슬라이드 ' + ids.length + '장 중 첫 장)', title: blob ? blob.getName().replace(/\.\w+$/, '') : '',
                         tvs: u.defaultTv || '', template: u.defaultTemplate || '' });
   var c = findContent_(card.id);
@@ -949,8 +949,10 @@ function videoPart_(id, n) {
 }
 
 /* 영상: 유튜브 주소(또는 mp4 주소) → 바로 초안. 제목은 유튜브에서 가져오고, 송출 시간은 영상 길이만큼 */
-function addVideo_(u, media, url, text) {
-  var title = '';
+function addVideo_(u, media, url, text, request) {
+  // 추가 요청: '제목: ○○' 이라고 쓰면 그 제목으로. 나머지는 AI가 처리하지 않으니 승인하는 사람이 보게 남긴다
+  var title = '', req = String(request || '').trim(), want = (req.match(/제목\s*[:：]\s*([^\n]+)/) || [])[1];
+  if (want) text = want.trim().slice(0, 39);
   if (media.youtube) {
     try { title = JSON.parse(UrlFetchApp.fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + media.youtube),
                                                { muteHttpExceptions: true }).getContentText()).title || ''; } catch (e) {}
@@ -959,7 +961,7 @@ function addVideo_(u, media, url, text) {
   append_('content', { 'ID': id, '상태': APP.STATUS.WAIT, '출처': '콘솔 올리기 (영상)', '부서': u.dept || '진로취업', '원문주소': url,
                        '분류': '영상', '제목': (text && text.length < 40 ? text : '') || title || '홍보 영상', '송출시작': today_(),
                        '송출종료': addDays_(today_(), 14), 'TV': u.defaultTv || '', '표시초': 0, '적합': 'Y',
-                       '판단이유': '영상은 사람이 올린 홍보물이라 AI 판단 없이 승인대기로', '확인필요': '송출 끝(14일로 임시)',
+                       '판단이유': '영상은 사람이 올린 홍보물이라 AI 판단 없이 승인대기로', '확인필요': '송출 끝(14일로 임시)' + (req ? ', 추가 요청: ' + req.slice(0, 200) : ''),
                        '등록시각': now_(), '수정횟수': 0, '프롬프트버전': PROMPT_VERSION, '형식': '영상', '미디어': JSON.stringify(media),
                        '템플릿': u.defaultTemplate || '' });
   log_('영상 등록', id, title || url, '', '', '승인대기');
