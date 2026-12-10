@@ -165,7 +165,7 @@
       if (t.titleArea && t.titleArea.w > 0) { o.titleArea = t.titleArea; o.titleColor = t.titleColor || o.color; }
       if (t.qrArea && t.qrArea.w > 0) o.qrArea = t.qrArea;
       if (t.tagArea && t.tagArea.w > 0) o.tagArea = t.tagArea;
-      o.tags = (t.tags || []).filter(function (g) { return g && String(g.text || '').trim() && g.w > 0; }).slice(0, 3);
+      o.tags = (t.tags || []).filter(function (g) { return g && String(g.text || '').trim() && g.w > 0; }).slice(0, 4);
       o.dday = !!t.dday; if (t.ddayArea && t.ddayArea.w > 0) o.ddayArea = t.ddayArea;
       o.hide = t.hide || {};
       if (t.qrUrl) o.qrUrl = t.qrUrl;
@@ -282,12 +282,32 @@
     var old = sl.querySelector('.sl-qr'); if (old) old.remove();
   }
 
+  function over(a, b) { return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y; }
+  function join(a, b) {
+    var x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+    return { x: x, y: y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
+  }
+  /* 여러 글을 나눠 담을 자리: 내용 + 포스터 + (바로 옆 QR·바로 위 D-day) + 비는 제목 자리 */
+  function groupArea(th) {
+    var a = th.area || { x: 5, y: 8, w: 90, h: 82 }, r = a, q = th.qrArea, d = th.ddayArea, t = th.titleArea;
+    if (th.posterArea) r = join(r, th.posterArea);
+    if (q && q.y >= a.y - 1 && q.y + q.w * 16 / 9 <= a.y + a.h + 1) r = join(r, { x: q.x, y: q.y, w: q.w, h: q.w * 16 / 9 });
+    if (d && d.x >= a.x - 1 && d.x + d.w <= a.x + a.w + 1 && d.y < a.y && d.y + d.h >= a.y - 4) r = join(r, d);
+    if (t && t.y < r.y && t.x <= r.x + 3 && t.x + t.w >= r.x + r.w - 3 && !(th.tags || []).some(function (g) { return over(g, t); }))
+      r = { x: r.x, y: t.y, w: r.w, h: r.y + r.h - t.y };       // 제목 자리가 칸들 너비를 다 덮을 때만 (옆의 로고·장식은 안 가린다)
+    return r;
+  }
+
   function place(sl, th, hasImg) {
     function px(a) { return { x: 19.2 * a.x, y: 10.8 * a.y, w: 19.2 * a.w, h: 10.8 * a.h }; }
     var ar = th.area, pa = th.posterArea;
-    if (!hasImg && pa) {                          // 포스터가 없으면 포스터 자리까지 글자 칸으로 넓힌다
-      var x1 = Math.min(ar.x, pa.x), y1 = Math.min(ar.y, pa.y);
-      ar = { x: x1, y: y1, w: Math.max(ar.x + ar.w, pa.x + pa.w) - x1, h: Math.max(ar.y + ar.h, pa.y + pa.h) - y1 };
+    if (!hasImg && pa) {                          // 포스터가 없으면 포스터 자리까지 글자 칸을 옆으로 넓힌다 (위로는 안 넓혀 제목·D-day와 안 겹친다)
+      var x1 = Math.min(ar.x, pa.x), q = th.hide.qr ? null : th.qrArea, side = q && !over(q, ar);
+      ar = { x: x1, y: ar.y, w: Math.max(ar.x + ar.w, pa.x + pa.w) - x1, h: Math.max(ar.y + ar.h, pa.y + pa.h) - ar.y };
+      if (side && over(q, ar)) {                  // QR이 글자 칸과 포스터 사이에 있었으면 오른쪽 끝으로 옮긴다
+        th.qrArea = { x: ar.x + ar.w - q.w, y: q.y, w: q.w, h: q.h };
+        ar.w -= q.w + 1.5;
+      }
     }
     var a = px(ar), panel = sl.querySelector('.sl-panel'), poster = sl.querySelector('.sl-poster');
     var bh = (th.titleArea || th.hide.title ? 620 : 960) - (th.qrArea || th.hide.qr ? 250 : 0);
@@ -388,7 +408,7 @@
 
   function qrLink(it, th) { return String(it.qr || th.qrUrl || it.url || '').trim(); }
 
-  /* 한 화면에 여러 건: 글자 칸 + 포스터 칸을 합친 자리를 2칸(좌우 또는 위아래)·4칸(2×2)으로 나눈다 */
+  /* 한 화면에 여러 건: groupArea 자리를 2칸(좌우 또는 위아래)·4칸(2×2)으로 나눈다 */
   function renderGroup(item, box) {
     var th = theme(item.template), its = item.group || [];
     box.classList.add('sl-wrap'); box.innerHTML = '';
@@ -396,8 +416,7 @@
     sl.className = 'sl lay-custom' + (th.soft ? ' soft' : '');
     sl.style.cssText = '--c:' + th.color + ';--a:' + th.accent + ';--ai:' + th.ink + ';--bg:' + th.bg + ';--card:' + th.card + ';--bri:' + th.bright +
                        ';--cellbg:' + (isLight(th.color) ? 'rgba(255,255,255,.10)' : 'rgba(255,255,255,.82)');
-    var ar = th.area || { x: 5, y: 8, w: 90, h: 82 }, pa = th.posterArea;
-    if (pa) { var x1 = Math.min(ar.x, pa.x), y1 = Math.min(ar.y, pa.y); ar = { x: x1, y: y1, w: Math.max(ar.x + ar.w, pa.x + pa.w) - x1, h: Math.max(ar.y + ar.h, pa.y + pa.h) - y1 }; }
+    var ar = groupArea(th);
     var X = 19.2 * ar.x, Y = 10.8 * ar.y, W = 19.2 * ar.w, H = 10.8 * ar.h, n = its.length, gap = 26;
     var cols = n <= 1 ? 1 : n === 2 ? (W < H * 1.3 ? 1 : 2) : n === 3 ? (W < H * 1.3 ? 1 : 3) : 2, rows = Math.ceil(n / cols);
     var cw = (W - gap * (cols - 1)) / cols, ch = (H - gap * (rows - 1)) / rows;
@@ -411,12 +430,9 @@
       html += '<div class="sl-cell' + (tall ? ' tall' : '') + '" style="left:' + (X + (i % cols) * (cw + gap)) + 'px;top:' + (Y + Math.floor(i / cols) * (ch + gap)) + 'px;width:' + cw + 'px;height:' + ch + 'px;font-size:' + fs + 'px">' +
         (img ? '<div class="sl-cimg"><img referrerpolicy="no-referrer" onerror="this.parentNode.remove()" src="' + esc(img) + '" alt=""></div>' : '') +
         '<div class="sl-cb" style="padding-right:' + (q ? qs * 0.6 : 0) + 'px">' + ((dday(it, th) ? '<span class="sl-badge dday">' + dday(it, th) + '</span>' : '') + (it.badge && !H.tag ? '<span class="sl-badge">' + esc(it.badge) + '</span>' : '')) +
-          '<h2' + (it.style && it.style.big ? ' style="color:var(--a)"' : '') + '>' + esc(it.title || '제목 확인 필요') + '</h2>' + meta + '</div>' + q + '</div>';
+          (H.title ? '' : '<h2' + (it.style && it.style.big ? ' style="color:var(--a)"' : '') + '>' + esc(it.title || '제목 확인 필요') + '</h2>') + meta + '</div>' + q + '</div>';
     });
-    var ta = th.titleArea, head = ta && !th.hide.title &&                        // 제목 자리가 칸들과 안 겹칠 때만 '알려드립니다'
-      (ta.y + ta.h <= ar.y + 1 || ta.y >= ar.y + ar.h - 1 || ta.x + ta.w <= ar.x + 1 || ta.x >= ar.x + ar.w - 1);
-    sl.innerHTML = html + (head ? '<h1 class="sl-title">알려드립니다</h1>' : '');
-    if (head) placeTitle(sl, th);
+    sl.innerHTML = html;                         // 글마다 제목이 있으니 템플릿의 큰 제목 칸은 비워 둔다
     customTags(sl, th);
     box.appendChild(sl); fit(box, sl);
     [].forEach.call(sl.querySelectorAll('.sl-cell'), function (cell, i) { applyText(cell, its[i] && its[i].style); });

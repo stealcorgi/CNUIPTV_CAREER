@@ -279,7 +279,7 @@ function apiUpload(code, payload) {
     return Utilities.newBlob(Utilities.base64Decode(f.data), f.mime, f.name);
   });
   var input = { source: '콘솔 올리기', dept: u.dept || '진로취업', by: u.name, files: files,
-                body: payload.text || '', url: payload.url || '', tvs: u.defaultTv || '', template: payload.template || u.defaultTemplate || '',
+                body: payload.text || '', url: payload.url || '', tvs: u.defaultTv || '', template: payload.template ? okTpl_(payload.template) : u.defaultTemplate || '',
                 request: payload.request || '' };
   if (payload.url && !files.length && isLoginUrl_(payload.url)) return queueLoginUrl_(u, payload.url, payload.text || payload.request);
   if (payload.url && !files.length) {

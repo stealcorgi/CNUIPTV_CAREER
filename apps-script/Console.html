@@ -131,6 +131,11 @@
   .mk h3 { margin:0 0 4px; font-size:17px; }
   .tune-wrap { position:relative; }
   .tune-ov { position:absolute; inset:0; }
+  .rtpl { display:flex; gap:10px; overflow-x:auto; padding:4px 4px 10px; }
+  .rtpl button { flex:0 0 190px; padding:6px; border:2px solid var(--line); background:#fff; border-radius:12px; text-align:center; font-size:13px; }
+  .rtpl button.on { border-color:var(--teal); box-shadow:0 0 0 2px var(--teal); font-weight:700; }
+  .rtpl button span { display:block; margin-top:6px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .rtpl .preview { pointer-events:none; }
   .tune-ov .bx { position:absolute; border:3px dashed; border-radius:6px; cursor:move; box-sizing:border-box; touch-action:none; }
   .tune-ov .bx span { position:absolute; left:-3px; top:-26px; color:#fff; font-size:12px; font-weight:700; padding:2px 8px; border-radius:6px 6px 0 0; white-space:nowrap; }
   .tune-ov .bx i { position:absolute; right:-8px; bottom:-8px; width:16px; height:16px; border-radius:50%; background:#fff; border:3px solid; cursor:nwse-resize; }
@@ -233,7 +238,7 @@
 
   <!-- (1) 템플릿관리 -->
   <div class="subnav" id="tplNav" style="display:none">
-    <button data-sub="make">템플릿 생성</button><button data-sub="list">템플릿 선택</button><button data-sub="tune">세부조정</button>
+    <button data-sub="list">템플릿 목록</button><button data-sub="make">템플릿 생성</button>
   </div>
   <section id="tab-tpl" style="display:none">
     <div class="card" id="tpl-list"><b>🎨 템플릿 목록</b>
@@ -249,7 +254,7 @@
           <div><div class="preview" id="aPrev"></div><p class="hint">미리보기 (예시 문구)</p></div>
           <div class="f"><label>템플릿 이름</label><input type="text" id="aName" placeholder="예: 진로취업 겨울 테마">
             <button class="primary" id="aSave" style="width:100%;margin-top:12px">이 템플릿 저장</button>
-            <p class="hint">위치가 조금 어긋나면 저장 후 [세부조정]에서 고칠 수 있어요.</p></div>
+            <p class="hint">위치가 조금 어긋나면 저장 후 템플릿 목록의 [세부조정]에서 고칠 수 있어요.</p></div>
         </div>
       </div>
       <div class="mk"><h3>방법 2. 직접 만들기</h3>
@@ -268,18 +273,16 @@
       </div>
     </div>
 
-    <div class="card" id="tpl-tune" style="display:none"><b>📐 세부조정</b> <span class="hint">— 상자를 끌어서 옮기고, 오른쪽 아래 동그라미를 끌어서 크기를 바꾸세요</span>
+    <div class="card" id="tpl-tune" style="display:none"><button id="uBack" style="padding:6px 12px;font-size:13px;margin-right:8px">← 템플릿 목록</button><b>📐 세부조정: <span id="uTitle"></span></b> <span class="hint">— 상자를 끌어서 옮기고, 오른쪽 아래 동그라미를 끌어서 크기를 바꾸세요</span>
       <div class="hint" style="margin:4px 0 0">칸의 자리와 크기만 정하면 글씨는 글 양에 맞춰 자동으로 맞춰져요. 글씨를 조금 키우거나 줄이려면 송출관리에서 바꾸세요.</div>
-      <div class="row" style="margin-top:10px;align-items:center"><select id="uTpl" style="flex:1;padding:10px;border-radius:10px;border:1px solid var(--line)"></select>
-        <label style="display:inline-flex;align-items:center;gap:6px;font-size:15px;white-space:nowrap"><input type="checkbox" id="uImg" checked style="width:18px;height:18px"> 포스터 있는 글로 보기</label></div>
       <div class="tune-key" id="uKey" style="margin:8px 0"></div>
       <div class="tune-opt">
         <div><b>한 화면에 보여줄 홍보 수</b>
           <div class="seg" id="uPer"><button data-v="1">1개</button><button data-v="2">2개</button><button data-v="3">3개</button><button data-v="4">4개</button></div>
           <span class="hint" id="uPerHint" style="margin:0"></span></div>
-        <div><b>태그</b> <span class="hint" style="margin:0">— 화면에 늘 붙일 글자 (최대 3개)</span>
+        <div><b>태그</b> <span class="hint" style="margin:0">— 화면에 늘 붙일 글자 (최대 4개)</span>
           <div id="uTags"></div>
-          <button id="uTagAdd" style="align-self:flex-start">+ 태그추가(선택)</button></div>
+          <button id="uTagAdd" style="align-self:flex-start">+ 태그추가</button></div>
       </div>
       <div class="tune-wrap"><div class="preview" id="uPrev"></div><div class="tune-ov" id="uOv"></div></div>
       <div class="row" style="margin-top:12px;align-items:flex-end">
@@ -305,6 +308,9 @@
       <input type="url" id="link" placeholder="홍보 글 주소 · 이미지 주소 · 유튜브 주소 · 구글 슬라이드 주소">
       <label>추가 요청</label>
       <textarea id="text" placeholder="예: 제목은 눈에 띄게 하고, 마감기간 디데이 알림을 해줘."></textarea>
+      <label>템플릿 선택</label>
+      <div class="rtpl" id="rTpl"></div>
+      <p class="hint" style="margin:4px 0 0">고르지 않으면 우리 부서가 쓰는 템플릿으로 만들어요. PPT·영상은 화면 가득 나와서 템플릿이 들어가지 않고, 학교 포털 글은 부서 템플릿으로 만들어져요.</p>
       <button class="primary" id="goBtn" style="width:100%;margin-top:14px;padding:14px;font-size:18px">AI에게 맡기기</button>
       <p class="hint">AI가 슬라이드 초안을 만들어 승인대기로 보냅니다. 실제 송출은 항상 [승인]을 눌러야 시작돼요. 파일·주소 없이 「취업캠프 송출 내려 줘」처럼 문장만 쓰면 명령으로 알아듣습니다.</p>
       <ul class="steps" id="steps" style="display:none"></ul>
@@ -416,11 +422,11 @@ function logout() {
   SESSION++;
   try { localStorage.removeItem('tvh-code'); } catch (e) {}
   CODE = ''; USER = STATE = FILE = PENDING = AUTO = TFILE = PROG = null; TVS = []; TEMPLATES = []; PROG_TV = '';
-  ['waitList', 'liveList', 'skipList', 'srcList', 'tvList', 'progTvs', 'progBody', 'draft', 'deptList', 'logList', 'fileName'].forEach(function (id) { $(id).innerHTML = ''; });
+  ['waitList', 'liveList', 'skipList', 'srcList', 'tvList', 'progTvs', 'progBody', 'draft', 'deptList', 'logList', 'fileName', 'rTpl'].forEach(function (id) { $(id).innerHTML = ''; });
   ['steps', 'answer', 'aSteps', 'aAnswer', 'aBox', 'tAutoMsg'].forEach(function (id) { $(id).style.display = 'none'; });
   ['link', 'text', 'file', 'aLink', 'wName', 'aName', 'tAuto', 'tName', 'tFile', 'tvCode', 'tvName', 'tvPlace', 'dName', 'dMail', 'dTv', 'dCode', 'code'].forEach(function (id) { $(id).value = ''; });
   document.querySelectorAll('#app button').forEach(function (b) { b.disabled = false; });
-  $('pickAll').checked = false; $('who').textContent = ''; TPLSUB = 'make'; tab('home');
+  $('pickAll').checked = false; $('who').textContent = ''; TPLSUB = 'list'; REQTPL = ''; tab('home');
   $('app').style.display = 'none'; $('adminBox').style.display = 'none'; $('outBtn').style.display = 'none'; $('login').style.display = ''; $('loginBtn').disabled = false; $('code').focus();
 }
 $('outBtn').onclick = logout;
@@ -463,13 +469,13 @@ function tab(t) {
   $('sendNav').style.display = send ? '' : 'none';
   $('tplNav').style.display = t === 'tpl' ? '' : 'none';
   $('reqNav').style.display = t === 'req' ? '' : 'none';
-  if (t === 'req') reqSub(REQSUB);
+  if (t === 'req') { reqSub(REQSUB); drawReqTpl(); }
   document.querySelectorAll('#topnav button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === t || (send && b.dataset.grp === 'send')); });
   document.querySelectorAll('#sendNav button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === t); });
   ['home', 'tpl', 'req', 'wait', 'live', 'prog', 'tv'].forEach(function (x) { $('tab-' + x).style.display = x === t ? '' : 'none'; });
   if (t === 'tv' && USER && USER.role === 'admin') { call('apiAdmin', CODE).then(drawAdmin).catch(err); call('apiLog', CODE).then(drawLog).catch(err); }
   if (t === 'prog') drawProgTvs();
-  if (t === 'tpl') tplSub(TPLSUB);
+  if (t === 'tpl') tplSub(TPLSUB === 'tune' ? 'list' : TPLSUB);
   window.scrollTo(0, 0);
   refit();
 }
@@ -537,7 +543,7 @@ $('goBtn').onclick = function () {
   stepsShow(0, 'AI가 내용을 읽고 있어요');
   var tick = setTimeout(function () { stepsShow(1, '날짜·대상·장소를 뽑고 있어요'); }, 2500);
   (FILE ? readFile(FILE) : Promise.resolve(null)).then(function (f) {
-    return call('apiUpload', CODE, { files: f ? [f] : [], url: link, request: text });
+    return call('apiUpload', CODE, { files: f ? [f] : [], url: link, request: text, template: reqTpl() });
   }).then(function (card) {
     clearTimeout(tick);
     if (card.kind === 'login') {                    // 로그인 게시판: 사무실 PC 수집기에 맡김
@@ -546,7 +552,7 @@ $('goBtn').onclick = function () {
     }
     stepsShow(4);
     $('steps').innerHTML = card.steps.map(function (s) { return '<li class="done">' + esc(s.name) + ' — ' + esc(s.msg) + ' <span class="hint">(' + (s.ms / 1000).toFixed(1) + '초)</span></li>'; }).join('');
-    FILE = null; $('file').value = ''; $('fileName').textContent = ''; $('link').value = ''; $('text').value = '';
+    FILE = null; $('file').value = ''; $('fileName').textContent = ''; $('link').value = ''; $('text').value = ''; REQTPL = ''; drawReqTpl();
     if (card.status === '승인대기') { refresh().then(function () { tab('wait'); focusCard(card.id); toast('초안을 승인대기로 보냈어요'); }); }
     else { $('answer').style.display = ''; $('answer').textContent = 'TV 송출에 맞지 않아 제외했어요: ' + card.reason + '\n(잘못 판단했다면 (3) 송출관리 → 승인대기 아래 "AI가 거른 글"에서 되살릴 수 있어요)'; refresh(); }
   }).catch(function (e) { clearTimeout(tick); $('steps').style.display = 'none'; err(e); })
@@ -731,10 +737,28 @@ function boardAuto(id, on) {
 }
 function stopWatch(id) { if (!confirm('이 게시판 자동 확인을 멈출까요?')) return; call('apiStopWatch', CODE, id).then(function (s) { draw(s); toast('멈췄어요'); }).catch(err); }
 
-var TPLSUB = 'make', NEWTPL = '';
+/* 건별 홍보의 템플릿 고르기 (안 고르면 부서 템플릿) */
+var REQTPL = '', REQKEY = '';
+function reqTpl() { return tplById(REQTPL) ? REQTPL : tplById(USER.defaultTemplate) ? USER.defaultTemplate : 'cnu_notice'; }
+function drawReqTpl() {
+  var box = $('rTpl'), key = JSON.stringify(TEMPLATES), now = reqTpl();
+  if (key !== REQKEY || !box.children.length) {       // 템플릿이 바뀌었을 때만 새로 그린다
+    REQKEY = key; box.innerHTML = '';
+    TEMPLATES.forEach(function (t) {
+      var b = document.createElement('button'); b.type = 'button'; b.dataset.t = t.id;
+      b.innerHTML = '<div class="preview"></div><span>' + esc(t.name) + '</span>';
+      b.onclick = function () { REQTPL = t.id; drawReqTpl(); };
+      box.appendChild(b);
+      lazyPreview(b.querySelector('.preview'), Object.assign({}, SAMPLE, { template: t.def, image: BASE + 'img/sample_poster.png' }));
+    });
+  }
+  [].forEach.call(box.children, function (b) { b.classList.toggle('on', b.dataset.t === now); });
+}
+
+var TPLSUB = 'list', NEWTPL = '';
 function tplSub(x) {
   TPLSUB = x;
-  document.querySelectorAll('#tplNav button').forEach(function (b) { b.classList.toggle('on', b.dataset.sub === x); });
+  document.querySelectorAll('#tplNav button').forEach(function (b) { b.classList.toggle('on', b.dataset.sub === (x === 'tune' ? 'list' : x)); });
   ['list', 'make', 'tune'].forEach(function (k) { $('tpl-' + k).style.display = k === x ? '' : 'none'; });
   refit();
   if (x === 'list') drawTemplates();
@@ -744,7 +768,7 @@ function tplSub(x) {
 function tplById(id) { for (var i = 0; i < TEMPLATES.length; i++) if (TEMPLATES[i].id === id) return TEMPLATES[i]; return null; }
 function useTemplate(t) {
   call('apiSetDefaultTemplate', CODE, t.id).then(function () {
-    USER.defaultTemplate = t.id; drawTemplates(); toast('「' + t.name + '」 템플릿을 골랐어요. 다음 초안부터 적용돼요.');
+    USER.defaultTemplate = t.id; drawTemplates(); drawReqTpl(); toast('「' + t.name + '」 템플릿을 골랐어요. 다음 초안부터 적용돼요.');
   }).catch(err);
 }
 function drawTemplates() {
@@ -756,7 +780,7 @@ function drawTemplates() {
     g.appendChild(d);
     lazyPreview(d.querySelector('.preview'), Object.assign({}, SAMPLE, { template: t.def }));
     d.onclick = function () { if (t.id !== (USER.defaultTemplate || 'cnu_notice')) useTemplate(t); };
-    d.querySelector('[data-a=tune]').onclick = function (e) { e.stopPropagation(); TUNE.id = t.id; tplSub('tune'); };
+    d.querySelector('[data-a=tune]').onclick = function (e) { e.stopPropagation(); TUNE.id = t.id; tplSub('tune'); window.scrollTo(0, 0); };
     var bx = d.querySelector('[data-a=del]');
     if (bx) bx.onclick = function (e) { e.stopPropagation(); if (!confirm('「' + t.name + '」 템플릿을 지울까요? (이 템플릿을 쓰던 슬라이드는 부서 기본 템플릿으로 보여요)')) return;
       call('apiDeleteTemplate', CODE, t.id).then(function (l) { TEMPLATES = l; drawTemplates(); }).catch(err); };
@@ -826,6 +850,7 @@ function aShow() { $('aBox').style.display = ''; preview($('aPrev'), Object.assi
 var TUNE = { id: '', box: {}, hide: {}, tags: [], per: 1, orig: null };
 var TKEYS = [['titleArea', '제목', '#a8834f', 'title'], ['area', '내용', '#0f8c7e', 'body'], ['tagArea', '태그', '#7c3aed', 'tag'],
              ['posterArea', '포스터', '#ef6464', 'poster'], ['qrArea', 'QR코드', '#2563eb', 'qr']];
+var TVIS = TKEYS.filter(function (k) { return k[3] !== 'tag'; });      // 켜고 끄는 것: 제목·내용·포스터·QR코드 (+ D-day). 태그는 직접 추가한 것만
 var TAGC = '#db2777', DDC = '#e53935';
 function tuneDef(t) {
   if (!t) return {};
@@ -850,7 +875,7 @@ function measure() {                         // 지금 그려진 미리보기에
 function tuneTpl() {
   var t = tuneDef(tplById(TUNE.id)), b = TUNE.box;
   TKEYS.forEach(function (k) { var v = b[k[0]]; if (v) t[k[0]] = { x: v.x, y: v.y, w: v.w, h: v.h }; });
-  t.hide = Object.assign({}, TUNE.hide);
+  t.hide = Object.assign({}, TUNE.hide, { tag: 1 });
   t.tags = TUNE.tags.map(function (g) { return Object.assign({}, g); });
   t.perSlide = TUNE.per; delete t.qrUrl;
   t.dday = !!TUNE.dday; t.ddayArea = Object.assign({}, b.ddayArea);
@@ -860,28 +885,25 @@ function tuneTpl() {
 }
 function tuneRender(first) {
   var it = Object.assign({}, SAMPLE, { template: first ? tuneDef(tplById(TUNE.id)) : tuneTpl() });
-  if ($('uImg').checked) it.image = BASE + 'img/sample_poster.png'; else delete it.image;
+  it.image = BASE + 'img/sample_poster.png';
   var n = first ? 1 : +TUNE.per || 1;
   if (n > 1) {
     var g = []; for (var i = 0; i < n; i++) g.push(Object.assign({}, it, { id: 's' + i, title: i ? ['신입생 멘토링 참가자 모집', '기업 채용설명회 안내', '현장실습 신청 안내'][i - 1] : it.title, image: it.image }));
     it = { kind: '묶음', group: g, template: it.template };
   }
   $('uOv').style.display = n > 1 ? 'none' : '';
-  $('uPerHint').textContent = n > 1 ? '여러 개일 때는 내용 칸+포스터 칸을 합친 자리에 나눠 담아요. 자리를 바꾸려면 [1개]로 놓고 조정하세요.' : '';
+  $('uPerHint').textContent = n > 1 ? '여러 개일 때는 글마다 제목이 따로 나오고, 내용·포스터 칸을 합친 자리에 나눠 담아요. 자리를 바꾸려면 [1개]로 놓고 조정하세요.' : '';
   preview($('uPrev'), it);
 }
 function tuneOpen() {
-  var sel = $('uTpl');
   if (!TUNE.id || !tplById(TUNE.id)) TUNE.id = USER.defaultTemplate || 'cnu_notice';
   if (!tplById(TUNE.id)) TUNE.id = (TEMPLATES[0] || {}).id;
-  sel.innerHTML = TEMPLATES.map(function (t) { return '<option value="' + esc(t.id) + '">' + esc(t.name) + (t.builtin ? ' (기본)' : '') + '</option>'; }).join('');
-  sel.value = TUNE.id;
-  sel.onchange = function () { TUNE.id = sel.value; tuneLoad(); };
-  $('uImg').onchange = function () { tuneRender(); };
+  $('uTitle').textContent = tplById(TUNE.id).name;
+  $('uBack').onclick = function () { tplSub('list'); };
   $('uReset').onclick = function () { var o = JSON.parse(JSON.stringify(TUNE.orig)); TUNE.box = o.box; TUNE.hide = o.hide; TUNE.tags = o.tags; TUNE.per = o.per; TUNE.dday = o.dday; tuneAll(); };
   $('uPer').querySelectorAll('button').forEach(function (b) { b.onclick = function () { TUNE.per = +b.dataset.v; tuneOpts(); tuneRender(); }; });
   $('uTagAdd').onclick = function () {
-    if (TUNE.tags.length >= 3) return toast('태그는 3개까지 넣을 수 있어요');
+    if (TUNE.tags.length >= 4) return toast('태그는 4개까지 넣을 수 있어요');
     var n = TUNE.tags.length;
     TUNE.tags.push({ text: '', x: 4 + n * 15, y: 4, w: 13, h: 6 });
     tuneTagList(); tuneBoxes();
@@ -897,9 +919,9 @@ function tuneLoad() {
   var d0 = tuneDef(t);
   TUNE.per = d0.perSlide === 'auto' ? 4 : (+d0.perSlide >= 2 && +d0.perSlide <= 4 ? +d0.perSlide : 1);
   TUNE.hide = Object.assign({}, d0.hide || {});
-  TUNE.tags = (d0.tags || []).slice(0, 3).map(function (g) { return Object.assign({}, g); });
-  TUNE.dday = !!d0.dday;
-  var def0 = Object.assign({}, d0, { hide: {}, tags: [] });   // 끈 요소도 자리를 재려고 다 켜고 그린다
+  TUNE.tags = (d0.tags || []).slice(0, 4).map(function (g) { return Object.assign({}, g); });
+  TUNE.dday = d0.tagArea ? !!d0.dday : true;              // 세부조정을 한 번도 안 한 템플릿은 모두 켜진 상태로 시작
+  var def0 = Object.assign({}, d0, { hide: {}, tags: [], dday: false });   // 끈 요소도 자리를 재려고 다 켜고 그린다
   var it = Object.assign({}, SAMPLE, { template: def0, image: BASE + 'img/sample_poster.png' });
   $('uOv').style.display = '';
   preview($('uPrev'), it);
@@ -911,7 +933,13 @@ function tuneLoad() {
                  posterArea: { x: 5, y: 20, w: 38, h: 70 }, qrArea: { x: 84, y: 66, w: 10, h: 17.8 } };
     TKEYS.forEach(function (k) { b[k[0]] = d0[k[0]] && d0[k[0]].w > 0 && k[0] !== 'area' ? Object.assign({}, d0[k[0]]) : (m[k[0]] || dflt[k[0]]); });
     if (d0.area && d0.area.w > 0 && d0.titleArea && d0.tagArea) b.area = Object.assign({}, d0.area);   // 이미 나눠서 저장한 템플릿은 저장값 그대로
-    b.ddayArea = d0.ddayArea && d0.ddayArea.w > 0 ? Object.assign({}, d0.ddayArea) : { x: 80, y: 4, w: 14, h: 7 };
+    b.ddayArea = d0.ddayArea && d0.ddayArea.w > 0 ? Object.assign({}, d0.ddayArea) : { x: b.tagArea.x, y: b.tagArea.y, w: 11, h: Math.max(5.5, Math.min(7, b.tagArea.h)) };   // 분류 태그가 있던 자리
+    if (!d0.tagArea && d0.area && d0.area.w > 0) {           // 처음 조정하는 템플릿: 글자 자리 안에 D-day(위)·내용·QR(오른쪽 아래)을 안 겹치게 나눠 놓는다
+      var A = d0.area, q = Math.min(10, A.w * .28);
+      b.ddayArea = { x: A.x, y: A.y, w: 11, h: 6.5 };
+      b.qrArea = { x: r1(A.x + A.w - q), y: r1(A.y + A.h - q * 16 / 9), w: r1(q), h: r1(q * 16 / 9) };
+      b.area = { x: A.x, y: r1(A.y + 8.5), w: r1(A.w - q - 1.5), h: r1(A.h - 8.5) };
+    }
     TUNE.box = b;
     TUNE.orig = JSON.parse(JSON.stringify({ box: TUNE.box, hide: TUNE.hide, tags: TUNE.tags, per: TUNE.per, dday: TUNE.dday }));
     tuneAll();
@@ -920,14 +948,14 @@ function tuneLoad() {
 function tuneAll() { tuneOpts(); tuneTagList(); tuneRender(); tuneBoxes(); }
 function tuneOpts() {
   $('uPer').querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', String(TUNE.per) === b.dataset.v); });
-  $('uKey').innerHTML = TKEYS.map(function (k) {
+  $('uKey').innerHTML = TVIS.map(function (k) {
     return '<label><input type="checkbox" data-h="' + k[3] + '"' + (TUNE.hide[k[3]] ? '' : ' checked') + '><b style="background:' + k[2] + '"></b>' + k[1] + '</label>';
   }).join('') + '<label><input type="checkbox" data-d="1"' + (TUNE.dday ? ' checked' : '') + '><b style="background:' + DDC + '"></b>D-day</label>';
   $('uKey').querySelectorAll('input[data-h]').forEach(function (c) { c.onchange = function () { if (c.checked) delete TUNE.hide[c.dataset.h]; else TUNE.hide[c.dataset.h] = 1; tuneRender(); tuneBoxes(); }; });
   $('uKey').querySelector('input[data-d]').onchange = function () { TUNE.dday = this.checked; tuneRender(); tuneBoxes(); };
 }
 function tuneTagList() {
-  $('uTagAdd').style.display = TUNE.tags.length >= 3 ? 'none' : '';
+  $('uTagAdd').style.display = TUNE.tags.length >= 4 ? 'none' : '';
   $('uTags').innerHTML = TUNE.tags.map(function (g, i) {
     return '<div class="tune-tag"><b style="background:' + TAGC + '"></b><span>태그' + (i + 1) + '</span><input type="text" maxlength="7" placeholder="6글자까지 (예: #진로취업센터)" value="' + esc(g.text) + '" data-i="' + i + '">' +
       '<button class="danger" data-i="' + i + '">삭제</button></div>';
@@ -939,7 +967,7 @@ function tuneTagList() {
 }
 function tuneBoxes() {
   var ov = $('uOv'); ov.innerHTML = '';
-  var list = TKEYS.filter(function (k) { return !TUNE.hide[k[3]]; }).map(function (k) { return { v: TUNE.box[k[0]], name: k[1], color: k[2], sq: k[0] === 'qrArea' }; });
+  var list = TVIS.filter(function (k) { return !TUNE.hide[k[3]]; }).map(function (k) { return { v: TUNE.box[k[0]], name: k[1], color: k[2], sq: k[0] === 'qrArea' }; });
   TUNE.tags.forEach(function (g, i) { list.push({ v: g, name: '태그' + (i + 1) + (g.text ? ' ' + g.text : ''), color: TAGC }); });
   if (TUNE.dday) list.push({ v: TUNE.box.ddayArea, name: 'D-day', color: DDC });
   list.forEach(function (e) {
@@ -992,7 +1020,7 @@ function draw(s) {
     (TVS.length > 1 ? '<option value="' + esc(TVS.map(function (t) { return t.code; }).join(',')) + '">모두 우리 TV 전부로</option>' : '');
   $('bulkTv').value = bulkTv; if ($('bulkTv').selectedIndex < 0) $('bulkTv').value = '';
   if (s.templates) { TEMPLATES = s.templates; if (s.user) USER.defaultTemplate = s.user.defaultTemplate; if ($('tab-tpl').style.display !== 'none' && TPLSUB === 'list') drawTemplates(); }
-  drawSources(s.sources);
+  drawReqTpl(); drawSources(s.sources);
   $('nWait').style.display = s.wait.length ? '' : 'none'; $('nWait').textContent = s.wait.length;
   $('nWaitHome').style.display = s.wait.length ? '' : 'none'; $('nWaitHome').textContent = s.wait.length;
   $('hWait').textContent = s.wait.length; $('hLive').textContent = s.live.length;
