@@ -9,7 +9,7 @@ self.addEventListener('fetch', function (e) {
   if (req.method !== 'GET') return;
   var url = new URL(req.url);
   var same = url.origin === self.location.origin;
-  var poster = /(^|\.)drive\.google\.com$|googleusercontent\.com$/.test(url.hostname) && /thumbnail|\/d\//.test(url.href);
+  var poster = req.destination === 'image';           // 드라이브 그림 + 게시판 원래 주소의 그림
   if (!same && !poster) return;                       // 재생목록(API)은 플레이어가 직접 localStorage에 보관
   var key = same ? url.origin + url.pathname : req.url;
   e.respondWith(

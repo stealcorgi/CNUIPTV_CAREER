@@ -17,10 +17,10 @@ var APP = {
   TABS: {
     content: ['ID', '상태', '출처', '부서', '원문주소', '원문키', '분류', '제목', '핵심1', '핵심2', '핵심3',
               '기간표시', '대상', '장소', '신청', '송출시작', '송출종료', 'TV', '이미지', '표시초',
-              '적합', '판단이유', '확인필요', '근거', '등록시각', '승인시각', '처리자', '수정횟수', '프롬프트버전', '토큰수', '템플릿', '형식', '미디어', 'QR주소', '꾸밈'],
+              '적합', '판단이유', '확인필요', '근거', '등록시각', '승인시각', '처리자', '수정횟수', '프롬프트버전', '토큰수', '템플릿', '형식', '미디어', 'QR주소', '꾸밈', '수집원'],
     tv:      ['코드', '이름', '위치', '부서', '마지막신호', '상태', '알림보냄', '플레이어버전'],
     dept:    ['부서', '담당메일', '접속코드', '자동승인', '기본TV', '기본템플릿'],
-    source:  ['ID', '부서', '이름', '주소', '방식', 'TV', '상태', '본글목록', '마지막확인', '마지막결과', '연속실패', '등록시각', '확인시각', '요일', '최근일수'],
+    source:  ['ID', '부서', '이름', '주소', '방식', 'TV', '상태', '본글목록', '마지막확인', '마지막결과', '연속실패', '등록시각', '확인시각', '요일', '최근일수', '자동송출'],
     template:['ID', '이름', '부서', '기반', '배경', '글자색', '강조색', '배치', '등록시각', '영역', '포스터영역', '바탕색', 'AI판단', '제목영역', '제목색', 'QR영역', 'QR주소', '공지수', '태그영역', '태그', '숨김', 'D데이'],
     program: ['TV', '순서', '종류', '콘텐츠ID', '반복', '표시초', '시작시각', '끝시각', '요일'],
     log:     ['시각', '단계', '콘텐츠ID', '내용', '소요ms', '토큰수', '결과'],
@@ -30,6 +30,7 @@ var APP = {
   // 기본 템플릿 = 부서가 준 디자인 11종 (그림은 GitHub Pages docs/templates/, 글자 자리는 AI가 읽어 slide.js 에 저장)
   BUILTIN_TEMPLATES: [['cnu_news', 'CNU NEWS'], ['cnu_notice', 'CNU NOTICE'], ['xmas1', '크리스마스 1'], ['xmas2', '크리스마스 2'], ['people1', '일러스트 1'], ['people2', '일러스트 2'], ['winter1', '겨울밤 1'], ['winter2', '겨울밤 2'], ['autumn1', '가을 1'], ['autumn2', '가을 2'], ['leaf1', '초록 잎 1'], ['leaf2', '초록 잎 2'], ['sea1', '여름바다 1'], ['sea2', '여름바다 2'], ['gold1', '골드 리본 1'], ['gold2', '골드 리본 2']],
   DEFAULT_TEMPLATE: 'cnu_notice',
+  AUTO_BY: '자동(게시판 승인)',
   STATUS: { WAIT: '승인대기', LIVE: '송출중', REJECT: '반려', END: '종료', SKIP: 'AI제외', STOP: '중지' },
   OFFLINE_MIN: 15
 };
@@ -235,7 +236,14 @@ function playlist_(code, ver) {
     if (c['송출종료'] && c['송출종료'] < d) return;
     items.push(toSlide_(c, tmap));
   });
-  return { tv: { code: code, name: tv['이름'] }, items: items, program: programFor_(code), updated: now_() };
+  return { tv: { code: code, name: tv['이름'] }, items: items, boards: autoBoards_(), program: programFor_(code), updated: now_() };
+}
+
+/* 한 번 승인된(자동 송출) 게시판: ID → 이름. TV가 이 게시판 글로 '목록 → 상세' 화면을 만든다 */
+function autoBoards_() {
+  var m = {};
+  readAll_('source').forEach(function (x) { if (x['상태'] === '사용' && x['자동송출'] === 'Y') m[x.ID] = { name: x['이름'], updated: String(x['마지막확인'] || '').slice(0, 10) }; });
+  return m;
 }
 
 /* TV 편성: 순서대로 [콘텐츠 n회 / 나머지 전체 n바퀴], 시간대·요일. 비어 있으면 승인된 것을 차례로 */
@@ -300,8 +308,50 @@ function toSlide_(c, tmap) {
     lines: [c['핵심1'], c['핵심2']].concat(String(c['핵심3'] || '').split('\n')).filter(String).slice(0, 6),   // 4~6줄은 핵심3 칸에 줄바꿈으로
     period: c['기간표시'], target: c['대상'], place: c['장소'], apply: c['신청'],
     url: c['원문주소'], qr: c['QR주소'] || '', style: parseJson_(c['꾸밈']) || {}, image: c['이미지'], start: c['송출시작'], end: c['송출종료'],
-    seconds: c['표시초'] === '' || c['표시초'] == null ? 15 : +c['표시초']
+    seconds: c['표시초'] === '' || c['표시초'] == null ? 15 : +c['표시초'],
+    board: c['수집원'] || '', noDue: noDue_(c)
   };
+}
+
+/* 자동 송출 글의 송출종료가 진짜 마감일이 아니라 임시로 넣은 날짜면 TV에 마감·D-day를 보이지 않는다 */
+function noDue_(c) {
+  return c['처리자'] === APP.AUTO_BY && (/마감일 없어/.test(c['확인필요']) || c['송출종료'] === addDays_(c['송출시작'] || today_(), 90));
+}
+
+/* ================= 올린 파일 정리: 송출이 끝나면 드라이브 휴지통으로 ================= */
+
+/* 콘텐츠가 쓰는 드라이브 파일 ID (주소로 불러오는 그림은 해당 없음) */
+function driveIds_(c) {
+  var m = parseJson_(c['미디어']) || {};
+  return [c['이미지'], m.file].concat(m.slides || []).map(String).filter(function (v) { return /^[\w-]{20,}$/.test(v); });
+}
+/* 아직 쓰는 파일: 승인대기·송출중, 최근 7일 안에 AI가 거른 글(되살릴 수 있음), 템플릿 배경 */
+function usedIds_(all) {
+  var used = {}, week = addDays_(today_(), -7);
+  all.forEach(function (c) {
+    var st = c['상태'];
+    if (st === APP.STATUS.WAIT || st === APP.STATUS.LIVE || (st === APP.STATUS.SKIP && String(c['등록시각']) >= week))
+      driveIds_(c).forEach(function (id) { used[id] = 1; });
+  });
+  readAll_('template').forEach(function (t) { used[String(t['배경'])] = 1; });
+  return used;
+}
+/* 포스터 폴더에 있는 파일 중, 끝난 콘텐츠만 쓰던 것을 휴지통으로 (30일 안에는 되살릴 수 있음) */
+function sweepFiles_() {
+  var n = 0;
+  try {
+    var all = readAll_('content'), used = usedIds_(all), done = {};
+    all.forEach(function (c) { driveIds_(c).forEach(function (id) { if (!used[id]) done[id] = 1; }); });
+    if (!Object.keys(done).length) return 0;
+    var it = DriveApp.getFolderById(prop_('POSTER_FOLDER_ID')).getFiles();
+    while (it.hasNext()) { var f = it.next(); if (done[f.getId()] && !f.isTrashed()) { f.setTrashed(true); n++; } }
+    if (n) log_('파일정리', '', '송출이 끝난 파일 ' + n + '개를 드라이브 휴지통으로 보냈습니다', '', '', '정상');
+  } catch (e) { log_('파일정리', '', '오류: ' + e, '', '', '실패'); }
+  return n;
+}
+/* 중지했던 콘텐츠를 다시 송출할 때 휴지통에서 꺼낸다 */
+function untrashFiles_(c) {
+  driveIds_(c).forEach(function (id) { try { var f = DriveApp.getFileById(id); if (f.isTrashed()) f.setTrashed(false); } catch (e) {} });
 }
 
 /* ================= 정기 작업 ================= */
@@ -315,6 +365,7 @@ function dailyCleanup() {
     }
   });
   log_('만료정리', '', '기간이 끝난 ' + n + '건을 내렸습니다', '', '', '정상');
+  sweepFiles_();
 }
 
 /* 30분마다: 근무시간(평일 8–19시)에 신호가 끊긴 TV를 알린다 */
@@ -404,6 +455,7 @@ function apiSaveTemplate(code, t) {
 
 /* 템플릿 시트 머리줄에 새 열(QR영역 등)이 없으면 채운다 */
 function contentHead_() { var h = APP.TABS.content; cols_(sheet_('content'), h.length).getRange(1, 1, 1, h.length).setValues([h]); }
+function sourceHead_() { var h = APP.TABS.source; cols_(sheet_('source'), h.length).getRange(1, 1, 1, h.length).setValues([h]); }
 function tplHead_() { var h = APP.TABS.template; cols_(sheet_('template'), h.length).getRange(1, 1, 1, h.length).setValues([h]); }
 
 /* 세부조정: 글자 칸·포스터·제목·QR 자리 바꾸기 (값은 화면 대비 %) */
@@ -486,6 +538,7 @@ function apiRejectMany(code, ids) {
     update_('content', c._row, { '상태': APP.STATUS.REJECT, '처리자': u.name, '승인시각': now_() }); n++;
   });
   log_('일괄 반려', '', u.name + ' ' + n + '건 반려', '', '', '반려');
+  sweepFiles_();
   return apiState(code);
 }
 
@@ -589,6 +642,7 @@ function apiReject(code, id, why) {
   if (!c || !visible_(u, c)) throw new Error('콘텐츠를 찾을 수 없습니다');
   update_('content', c._row, { '상태': APP.STATUS.REJECT, '처리자': u.name, '승인시각': now_() });
   log_('반려', id, u.name + ' 반려: ' + (why || ''), '', '', '반려');
+  sweepFiles_();
   return apiState(code);
 }
 
@@ -597,6 +651,7 @@ function apiStop(code, id) {
   if (!c || !visible_(u, c)) throw new Error('콘텐츠를 찾을 수 없습니다');
   update_('content', c._row, { '상태': APP.STATUS.STOP, '처리자': u.name });
   log_('중지', id, u.name + ' 송출 중지', '', '', '중지');
+  sweepFiles_();
   return apiState(code);
 }
 
@@ -604,6 +659,7 @@ function apiStop(code, id) {
 function apiRestore(code, id) {
   var u = auth_(code), c = findContent_(id);
   if (!c || !visible_(u, c)) throw new Error('콘텐츠를 찾을 수 없습니다');
+  untrashFiles_(c);
   update_('content', c._row, { '상태': APP.STATUS.WAIT });
   log_('되살림', id, u.name + '이(가) AI 제외 판단을 뒤집음', '', '', '승인대기');
   return apiState(code);

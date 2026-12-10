@@ -334,7 +334,7 @@
     </div>
     <div class="card"><b>📡 매일 자동 업뎃 홍보 목록</b>
       <div id="srcList"></div>
-      <p class="hint">정한 시간마다 새 글을 확인해 초안을 만들고 승인대기로 보냅니다. 마감이 지난 글은 빼요.</p></div>
+      <p class="hint"><b>[이 게시판 승인]</b>을 한 번 누르면, 그다음부터 새 글은 AI가 거른 뒤 TV에 자동으로 나가고 마감되면 내려가요. TV에는 「전체 목록 → 글별 상세」 순서로 나옵니다. 개인 연락처가 있을 수 있는 글은 승인대기로 보내요. 승인 전에는 글마다 승인대기에서 확인합니다.</p></div>
     </div>
   </section>
 
@@ -551,9 +551,10 @@ $('aBtn').onclick = function () {
     var a = $('aAnswer'); a.style.display = '';
     a.innerHTML = (r.kind === 'login' ? '🔒 ' : r.kind === 'exists' ? 'ℹ ' : '✓ ') + esc(r.message) +
       (r.latest && r.latest.length ? '<div class="hint" style="margin-top:6px">찾은 최신 글: ' + r.latest.map(function (p) { return esc(p.title) + (p.date ? ' (' + esc(p.date.slice(5)) + ')' : ''); }).join(' · ') + '</div>' : '');
+    if (r.id) a.innerHTML += '<div style="margin-top:8px"><button class="primary" onclick="boardAuto(\'' + r.id + '\',true)">이 게시판 승인하고 자동 송출 시작</button></div>';
     $('aLink').value = ''; $('aName').value = '';
     var n = (r.cards || []).filter(function (c) { return c.status === '승인대기'; }).length;
-    refresh().then(function () { if (n) { a.innerHTML += '<div style="margin-top:8px"><button class="primary" onclick="tab(\'wait\')">승인대기에서 ' + n + '건 확인하기</button></div>'; } });
+    refresh().then(function () { if (n) { a.innerHTML += '<div style="margin-top:8px"><button onclick="tab(\'wait\')">먼저 승인대기에서 ' + n + '건 확인하기</button></div>'; } });
   }).catch(function (e) { $('aSteps').style.display = 'none'; err(e); }).then(function () { btn.disabled = false; });
 };
 
@@ -675,12 +676,15 @@ function drawSources(list) {
   $('srcList').innerHTML = (list || []).filter(function (x) { return x.status === '사용' || x.status === '1회'; }).map(function (x) {
     return '<div class="src"><span class="chip ' + (x.type === '로그인' ? '' : 'on') + '">' + (x.type === '로그인' ? '🔒 포털' : '공개') + (x.status === '1회' ? ' · 1회 요청' : '') + '</span><div class="body"><b>' + esc(x.name) + '</b> ' +
       '<span class="chip">' + esc(x.days + ' ' + x.time + ' · ' + (x.mode === 'open' ? '진행중만' : '최근 ' + x.recent + '일')) + '</span>' +
+      (x.auto ? '<span class="chip on">자동 송출 중</span> ' : '<span class="chip">글마다 승인</span> ') +
       '<span class="meta">' + esc(x.lastChecked ? String(x.lastChecked).slice(5, 16) + ' · ' : '') + esc(x.lastResult || '') + '</span><div class="u">' + esc(x.url) + '</div>' +
       '<div class="wopt" id="we-' + x.id + '" style="margin-left:0"><input type="time" step="900" value="' + esc(x.time) + '">' +
         '<select><option value="평일"' + (x.days === '평일' ? ' selected' : '') + '>평일만</option><option value="매일"' + (x.days === '매일' ? ' selected' : '') + '>매일</option></select>' +
         '<select class="wm" onchange="wmChange(this)"><option value="recent"' + (x.mode !== 'open' ? ' selected' : '') + '>최근</option><option value="open"' + (x.mode === 'open' ? ' selected' : '') + '>진행중·모집중만</option></select>' +
         '<span' + (x.mode === 'open' ? ' style="display:none"' : '') + '><input type="number" min="1" max="90" value="' + esc(x.recent) + '"> 일</span>' +
         '<button class="primary" style="padding:5px 12px" onclick="saveWatch(\'' + x.id + '\')">저장</button></div></div>' +
+      (x.status !== '사용' ? '' : x.auto ? '<button style="padding:4px 10px;font-size:13px" onclick="boardAuto(\'' + x.id + '\',false)">글마다 승인으로</button>'
+        : '<button class="primary" style="padding:4px 10px;font-size:13px" onclick="boardAuto(\'' + x.id + '\',true)">이 게시판 승인</button>') +
       '<button style="padding:4px 10px;font-size:13px" onclick="var e=document.getElementById(\'we-' + x.id + '\');e.style.display=e.style.display===\'flex\'?\'none\':\'flex\'">시각·기간</button>' +
       '<button class="danger" style="padding:4px 10px;font-size:13px" onclick="stopWatch(\'' + x.id + '\')">중지</button></div>';
   }).join('') || '<p class="hint">아직 없어요.</p>';
@@ -690,6 +694,14 @@ function saveWatch(id) {
   var e = $('we-' + id), i = e.querySelectorAll('input'), sel = e.querySelectorAll('select');
   var opt = { time: i[0].value, days: sel[0].value, recent: +i[1].value, mode: sel[1].value };
   call('apiUpdateWatch', CODE, id, opt).then(function (s) { draw(s); toast('바꿨어요: ' + opt.days + ' ' + opt.time + ', ' + (opt.mode === 'open' ? '진행중·모집중인 글만' : '최근 ' + opt.recent + '일')); }).catch(err);
+}
+function boardAuto(id, on) {
+  if (!confirm(on ? '이 게시판을 승인할까요?\n\n지금 승인대기인 이 게시판 글이 TV에 바로 나가고, 앞으로 새 글도 AI가 거른 뒤 자동으로 나갑니다.'
+                  : '글마다 승인하는 방식으로 바꿀까요?\n이미 나가고 있는 글은 마감일까지 그대로 나옵니다.')) return;
+  call('apiBoardAuto', CODE, id, on).then(function (s) {
+    draw(s); $('aAnswer').style.display = 'none';
+    toast(on ? '승인했어요. ' + (s.autoCount || 0) + '건이 2분 안에 TV에 나옵니다' + (s.autoLeft ? ' (' + s.autoLeft + '건은 승인대기에서 확인해 주세요)' : '') : '글마다 승인으로 바꿨어요');
+  }).catch(err);
 }
 function stopWatch(id) { if (!confirm('이 게시판 자동 확인을 멈출까요?')) return; call('apiStopWatch', CODE, id).then(function (s) { draw(s); toast('멈췄어요'); }).catch(err); }
 

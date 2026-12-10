@@ -40,11 +40,11 @@
   var DEBUG = qs.has('debug');
   var SAMPLE = qs.has('sample') || !CFG.API_URL;
   var CACHE_KEY = 'tv-playlist-' + TV;
-  var VERSION = '2026.12.08c';
+  var VERSION = '2026.12.10a';
   if (qs.get('tv')) try { localStorage.setItem('tv-code', TV); } catch (e) {}
 
   var stage = document.getElementById('stage');
-  var items = [], program = [], tvName = '', loadedAt = 0, status = '시작 전';
+  var boards = {}, items = [], program = [], tvName = '', loadedAt = 0, status = '시작 전';
   var pos = -1, cur = null, timer = null, bootDay = new Date().toDateString();
 
   function waitMsg(t) { document.getElementById('waitMsg').textContent = t; }
@@ -64,15 +64,15 @@
       : CFG.API_URL + '?action=playlist&tv=' + encodeURIComponent(TV) + '&v=' + VERSION + '&t=' + Date.now();
     return fetchJson(url).then(function (d) {
       if (d.error) throw new Error(d.error);
-      items = d.items || []; program = d.program || []; tvName = (d.tv && d.tv.name) || TV; loadedAt = Date.now();
+      items = d.items || []; boards = d.boards || {}; program = d.program || []; tvName = (d.tv && d.tv.name) || TV; loadedAt = Date.now();
       status = SAMPLE ? '샘플' : '정상';
-      try { localStorage.setItem(CACHE_KEY, JSON.stringify({ items: items, program: program, tvName: tvName, at: loadedAt })); } catch (e) {}
+      try { localStorage.setItem(CACHE_KEY, JSON.stringify({ items: items, boards: boards, program: program, tvName: tvName, at: loadedAt })); } catch (e) {}
       return true;
     }).catch(function (e) {
       if (!loadedAt) {
         try {
           var c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
-          if (c) { items = c.items || []; program = c.program || []; tvName = c.tvName; loadedAt = c.at; }
+          if (c) { items = c.items || []; boards = c.boards || {}; program = c.program || []; tvName = c.tvName; loadedAt = c.at; }
         } catch (x) {}
       }
       status = '오류: ' + e.message + (items.length ? ' → 마지막 목록으로 재생' : '');
@@ -105,12 +105,29 @@
         it.media.slides.forEach(function (_, i) { out.push(Object.assign({}, it, { page: i, seconds: s || 10 })); });
       } else out.push(Object.assign({}, it, { seconds: s }));
     }
-    if (!program.length) { list.forEach(function (it) { push(it, 0); }); return group(out); }
+    /* 여러 건을 차례로: 일반 홍보물 먼저, 자동 송출 게시판은 게시판마다 [전체 목록 → 글별 상세] (마감 빠른 순) */
+    function pushAll(arr, secs) {
+      var by = {}, order = [];
+      arr.forEach(function (it) {
+        if (!it.board || !boards[it.board]) return push(it, secs);
+        if (!by[it.board]) { by[it.board] = []; order.push(it.board); }
+        by[it.board].push(it);
+      });
+      order.forEach(function (b) {
+        var g = by[b].sort(function (x, y) { var p = x.noDue ? '9' : x.end || '9', q = y.noDue ? '9' : y.end || '9'; return p < q ? -1 : p > q ? 1 : 0; });
+        var R = Slide.LIST_ROWS || 8, pages = Math.ceil(g.length / R);
+        if (g.length > 1) for (var i = 0; i < pages; i++)
+          out.push({ kind: '목록', id: b + '-' + i, title: boards[b].name, updated: boards[b].updated, group: g.slice(i * R, i * R + R), from: i * R + 1,
+                     total: g.length, page: i + 1, pages: pages, template: g[0].template, seconds: 15 });
+        g.forEach(function (it) { push(it, secs); });
+      });
+    }
+    if (!program.length) { pushAll(list, 0); return group(out); }
     program.forEach(function (e) { if (e.type !== 'rest' && e.id) named[e.id] = 1; });
     program.forEach(function (e) {
       if (!active(e, now)) return;
       for (var k = 0; k < (e.repeat || 1); k++) {
-        if (e.type === 'rest') list.forEach(function (it) { if (!named[it.id]) push(it, e.seconds); });
+        if (e.type === 'rest') pushAll(list.filter(function (it) { return !named[it.id]; }), e.seconds);
         else if (byId[e.id]) push(byId[e.id], e.seconds);
       }
     });
@@ -121,7 +138,7 @@
   function tkey(t) { return typeof t === 'string' ? t : JSON.stringify(t || ''); }
   function group(list) {
     var out = [], i = 0;
-    function plain(it) { return it.kind !== '슬라이드' && it.kind !== '영상' && window.Slide && Slide.perSlide(it.template) !== 1; }
+    function plain(it) { return it.kind !== '슬라이드' && it.kind !== '영상' && it.kind !== '목록' && window.Slide && Slide.perSlide(it.template) !== 1; }
     while (i < list.length) {
       var it = list[i];
       if (!plain(it)) { out.push(it); i++; continue; }
@@ -165,7 +182,11 @@
       if (it.kind === '영상') return playVideo(it, layer, my, skip);
       Slide.render(it, layer).then(function (ok) {
         if (my !== gen) return layer.remove();
-        if (!ok && (it.image || it.kind === '슬라이드')) return skip();   // 그림이 안 뜨면 건너뜀
+        if (!ok && it.kind === '슬라이드') return skip();                  // PPT 그림이 안 뜨면 건너뜀
+        if (!ok && it.image) {                                            // 원래 게시판에서 그림이 지워졌으면 글자 화면으로
+          it = Object.assign({}, it, { image: '' });
+          Slide.render(it, layer);
+        }
         show(it, layer, Math.max(5, +it.seconds || CFG.DEFAULT_SECONDS || 15));
       });
     })();

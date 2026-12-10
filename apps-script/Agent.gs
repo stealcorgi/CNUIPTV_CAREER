@@ -131,7 +131,9 @@ function testGemini() {
 /* ================= 판단·추출 → 초안 ================= */
 
 /**
- * input: { source, dept, url, title, body, files:[Blob] , by }
+ * input: { source, dept, url, title, body, files:[Blob], by,
+ *          imageUrls:[files 와 같은 순서의 원래 그림 주소 — 있으면 드라이브에 저장하지 않고 주소로 보여 준다],
+ *          imageId: 이미 저장된 그림, board: 게시판 이름, sourceId: 수집원 ID, auto: 한 번 승인된 게시판(바로 송출) }
  * 반환: 저장된 콘텐츠 카드(+ 단계 기록)
  */
 function analyze_(input) {
@@ -146,13 +148,13 @@ function analyze_(input) {
               '[본문]\n' + String(input.body || '').slice(0, 12000)].join('\n') +
              (input.request ? '\n\n[담당자 추가 요청]\n' + String(input.request).slice(0, 500) : '');
   parts.push({ text: text });
-  var poster = null;
-  (input.files || []).slice(0, 4).forEach(function (b) {
+  var poster = null, posterUrl = '';
+  (input.files || []).slice(0, 4).forEach(function (b, i) {
     var mime = b.getContentType();
     if (!/^image\/|application\/pdf/.test(mime)) return;
     if (b.getBytes().length > 15 * 1024 * 1024) return;
     parts.push({ inlineData: { mimeType: mime, data: Utilities.base64Encode(b.getBytes()) } });
-    if (!poster) poster = b;
+    if (!poster) { poster = b; posterUrl = (input.imageUrls || [])[i] || ''; }
   });
   step('읽기', '글 ' + String(input.body || '').length + '자, 첨부 ' + (parts.length - 1) + '개');
 
@@ -167,22 +169,26 @@ function analyze_(input) {
   step('규칙 검사', check.notes.length ? check.notes.join(' / ') : '이상 없음');
 
   // 4) 초안 저장
-  var imageId = '';
-  if (poster && check.suitable) imageId = savePoster_(poster, ai.title);
+  //    그림: 게시판·링크 글은 원래 주소를 그대로 쓰고(저장 안 함), 사람이 올린 파일만 송출하는 동안 드라이브에 둔다
+  var imageId = input.imageId || '';
+  if (!imageId && poster && check.suitable) imageId = input.imageUrls ? tvImageUrl_(posterUrl, poster) : savePoster_(poster, ai.title);
+  var auto = !!input.auto && check.suitable && !risky_(check.needs.join(', '));
+  var status = !check.suitable ? APP.STATUS.SKIP : auto ? APP.STATUS.LIVE : APP.STATUS.WAIT;
   var id = 'C' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss') + randomCode_(3);
   var row = {
-    'ID': id, '상태': check.suitable ? APP.STATUS.WAIT : APP.STATUS.SKIP, '출처': input.source || '',
+    'ID': id, '상태': status, '출처': input.source || '',
     '부서': input.dept || '', '원문주소': input.url || '', '원문키': input.key || '',
     '분류': ai.category, '제목': check.title, '핵심1': (ai.lines || [])[0] || '', '핵심2': (ai.lines || [])[1] || '',
     '핵심3': (ai.lines || [])[2] || '', '기간표시': ai.period, '대상': ai.target, '장소': ai.place, '신청': ai.apply,
-    '송출시작': today_(), '송출종료': check.end, 'TV': input.tvs || '', '이미지': imageId, '표시초': 15,
+    '송출시작': today_(), '송출종료': check.end, 'TV': input.tvs || (auto ? '전체' : ''), '이미지': imageId, '표시초': 15,
     '적합': check.suitable ? 'Y' : 'N', '판단이유': check.reason, '확인필요': check.needs.join(', '),
     '근거': (ai.evidence || []).map(function (e) { return e.field + ': "' + e.quote + '"'; }).join('\n').slice(0, 2000),
     '등록시각': now_(), '수정횟수': 0, '프롬프트버전': PROMPT_VERSION, '토큰수': r.tokens,
-    '템플릿': input.template || '', '꾸밈': styleOf_(ai.style, input.request)
+    '템플릿': input.template || '', '꾸밈': styleOf_(ai.style, input.request), '수집원': input.sourceId || '',
+    '승인시각': auto ? now_() : '', '처리자': auto ? APP.AUTO_BY : ''
   };
   append_('content', row);
-  step('초안 저장', check.suitable ? '승인대기로 등록' : 'AI제외로 기록(사람이 되살릴 수 있음)');
+  step('초안 저장', auto ? '승인된 게시판이라 바로 송출' : check.suitable ? '승인대기로 등록' : 'AI제외로 기록(사람이 되살릴 수 있음)');
   log_('판단·추출', id, (input.source || '') + ' | ' + check.title + ' | ' + check.reason, r.ms, r.tokens, row['상태']);
 
   var card = toCard_(row);
@@ -219,6 +225,22 @@ function validate_(ai, input) {
 
 function uniq_(a) { var s = {}; return a.filter(function (x) { if (!x || s[x]) return false; s[x] = 1; return true; }); }
 
+/* 자동 송출하지 않고 사람이 꼭 봐야 하는 글: 개인 연락처가 있을 수 있거나 제목을 못 읽은 글 */
+function risky_(needs) { return /개인 연락처|제목(?! 길이)/.test(String(needs || '')); }
+
+/* TV(https 화면)가 바로 불러올 수 있는 그림 주소. http 주소는 https 로도 열리는지 확인하고, 안 되면 글자 화면으로 */
+function tvImageUrl_(url, blob) {
+  if (!url || !/^image\//.test(blob.getContentType())) return '';
+  if (/^https:/.test(url)) return url;
+  var s = url.replace(/^http:/, 'https:');
+  try {
+    var r = UrlFetchApp.fetch(s, { muteHttpExceptions: true });
+    if (r.getResponseCode() === 200 && /^image\//.test(r.getBlob().getContentType())) return s;
+  } catch (e) {}
+  return '';
+}
+
+/* 사람이 올린 파일(주소가 없는 것)만 드라이브에 둔다. 송출이 끝나면 sweepFiles_ 가 휴지통으로 보낸다 */
 function savePoster_(blob, title) {
   var folder = DriveApp.getFolderById(prop_('POSTER_FOLDER_ID'));
   var f = folder.createFile(blob.copyBlob().setName(Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMdd_HHmmss_') +
@@ -255,7 +277,7 @@ function apiUpload(code, payload) {
     var page = readLink_(payload.url);
     if (page.error) throw new Error(page.error);
     input.title = page.title; input.body = (payload.text ? payload.text + '\n\n' : '') + page.text;
-    input.files = page.images || [];
+    input.files = page.images || []; input.imageUrls = page.imageUrls || [];
   }
   if (!input.files.length && !input.body) throw new Error('포스터, 링크, 내용 중 하나는 있어야 합니다');
   return analyze_(input);
@@ -270,7 +292,7 @@ function readLink_(url) {
   catch (e) { return { error: '주소를 열 수 없어요: ' + e.message }; }
   if (res.getResponseCode() >= 400) return { error: '주소를 열 수 없어요 (HTTP ' + res.getResponseCode() + ')' };
   var ct = String(res.getHeaders()['Content-Type'] || '');
-  if (/image\/|application\/pdf/.test(ct)) return { title: '', text: '', images: [res.getBlob()] };
+  if (/image\/|application\/pdf/.test(ct)) return { title: '', text: '', images: [res.getBlob()], imageUrls: [url] };
   var html = res.getContentText();
   var title = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '';
   var og = (html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)/i) || [])[1];
@@ -288,16 +310,16 @@ function readLink_(url) {
     if (/logo|icon|btn_|sns|banner|common\/|blank|spacer|\.gif($|\?)/i.test(src)) continue;
     if (srcs.indexOf(src) < 0) srcs.push(src);
   }
-  var images = [];
+  var images = [], imageUrls = [];
   srcs.forEach(function (src) {
     if (images.length >= 3) return;
     try {
-      var ir = UrlFetchApp.fetch(URL_(src, url), { muteHttpExceptions: true });
+      var abs = URL_(src, url), ir = UrlFetchApp.fetch(abs, { muteHttpExceptions: true });
       var b = ir.getBlob();
-      if (ir.getResponseCode() === 200 && /^image\//.test(b.getContentType()) && b.getBytes().length > 15000) images.push(b);
+      if (ir.getResponseCode() === 200 && /^image\//.test(b.getContentType()) && b.getBytes().length > 15000) { images.push(b); imageUrls.push(abs); }
     } catch (e) {}
   });
-  return { title: title.trim(), text: text.slice(0, 12000), images: images };
+  return { title: title.trim(), text: text.slice(0, 12000), images: images, imageUrls: imageUrls };
 }
 
 function URL_(rel, base) {          // Apps Script 에는 URL 클래스가 없어서 간단히 절대주소로
@@ -341,6 +363,8 @@ function ingestBatch_(items) {
   readAll_('content').forEach(function (c) { if (c['원문키']) seen[c['원문키']] = 1; });
   var depts = {};
   readAll_('dept').forEach(function (d) { depts[d['부서']] = d; });
+  var srcs = {};                                    // 로그인 게시판: 수집기는 이름만 보내므로 부서+이름으로 찾는다
+  readAll_('source').forEach(function (s) { if (s['방식'] === '로그인' && s['상태'] === '사용') srcs[s['부서'] + '|' + s['이름']] = s; });
   items.forEach(function (it) {
     var key = it.key || it.url;
     if (!key || seen[key]) { skipped++; return; }
@@ -349,9 +373,9 @@ function ingestBatch_(items) {
       var files = (it.images || []).map(function (im, i) {
         return Utilities.newBlob(Utilities.base64Decode(im.data), im.mime || 'image/jpeg', 'poster' + i);
       });
-      var d = depts[it.dept || '진로취업'] || {};
+      var d = depts[it.dept || '진로취업'] || {}, sr = srcs[(it.dept || '진로취업') + '|' + (it.board || '')] || {};
       var card = analyze_({ source: '포털 ' + (it.board || ''), board: it.board, dept: it.dept || '진로취업', key: key,
-                            url: it.url, title: it.title, body: (it.posted ? '[게시일] ' + it.posted + '\n' : '') + (it.body || ''),
+                            sourceId: sr.ID || '', auto: sr['자동송출'] === 'Y', url: it.url, title: it.title, body: (it.posted ? '[게시일] ' + it.posted + '\n' : '') + (it.body || ''),
                             files: files, tvs: it.tvs || d['기본TV'] || '', template: d['기본템플릿'] || '', openOnly: !!it.open });
       made.push(card);
     } catch (e) { log_('수집', '', key + ' 오류: ' + e, '', '', '실패'); }
@@ -447,10 +471,12 @@ function apiRunCommand(code, call) {
   var u = auth_(code), a = call.args || {}, c = findContent_(a.content_id);
   if (!c || !visible_(u, c)) throw new Error('콘텐츠를 찾을 수 없습니다');
   if (call.name === 'schedule_content') {
+    untrashFiles_(c);
     update_('content', c._row, { '상태': APP.STATUS.LIVE, 'TV': a.tv_codes.join(','), '송출시작': a.start_date || today_(),
                                  '송출종료': a.end_date, '승인시각': now_(), '처리자': u.name });
   } else if (call.name === 'stop_content') {
     update_('content', c._row, { '상태': APP.STATUS.STOP, '처리자': u.name });
+    sweepFiles_();
   } else if (call.name === 'extend_content') {
     update_('content', c._row, { '송출종료': a.end_date, '처리자': u.name });
   } else throw new Error('실행할 수 없는 명령');
@@ -570,7 +596,7 @@ function sourcesFor_(u) {
   return readAll_('source').filter(function (s) { return u.role === 'admin' || s['부서'] === u.dept; }).map(function (s) {
     var o = watchOpt_({ time: s['확인시각'], days: s['요일'], recent: s['최근일수'] });
     return { id: s.ID, name: s['이름'], url: s['주소'], type: s['방식'], dept: s['부서'], status: s['상태'], tvs: s['TV'],
-             lastChecked: s['마지막확인'], lastResult: s['마지막결과'], time: o.time, days: o.days, recent: o.recent, mode: o.mode };
+             lastChecked: s['마지막확인'], lastResult: s['마지막결과'], time: o.time, days: o.days, recent: o.recent, mode: o.mode, auto: s['자동송출'] === 'Y' };
   });
 }
 
@@ -621,7 +647,7 @@ function apiWatch(code, url, name, tvs, opt) {
       var page = readLink_(p.url);
       if (page.error) return;
       cards.push(analyze_({ source: '게시판 ' + (name || ''), dept: dept, url: p.url, key: p.url, title: p.title,
-                            body: page.text, files: page.images || [], tvs: tvs, template: d['기본템플릿'] || '', openOnly: o.mode === 'open' }));
+                            body: page.text, files: page.images || [], imageUrls: page.imageUrls || [], sourceId: id, tvs: tvs, template: d['기본템플릿'] || '', openOnly: o.mode === 'open' }));
     } catch (e) { log_('게시판 등록', '', p.url + ' 오류: ' + e, '', '', '실패'); }
   });
   // 이번에 못 만든 기간 내 글(10건 초과)은 '본 글'로 치지 않아 다음 확인 때 이어서 만든다
@@ -633,7 +659,7 @@ function apiWatch(code, url, name, tvs, opt) {
                       '마지막결과': '등록: 글 ' + posts.length + '개, 기간 내 ' + inRange.length + '건 → 초안 ' + waits + '건', '연속실패': 0, '등록시각': now_(),
                       '확인시각': o.time, '요일': o.days, '최근일수': o.store });
   log_('게시판 등록', '', u.name + ' 공개 게시판 등록: ' + url + ' (글 ' + posts.length + '개, ' + when + ')', '', '', '사용');
-  return { kind: 'public', count: posts.length, latest: posts.slice(0, 5), cards: cards,
+  return { kind: 'public', id: id, waits: waits, count: posts.length, latest: posts.slice(0, 5), cards: cards,
            message: '게시글 ' + posts.length + '개를 찾았어요. ' + (o.mode === 'open' ? '최근 60일 글 ' : '최근 ' + o.recent + '일 이내 글은 ') + inRange.length + '건이고, ' +
                     '그중 ' + waits + '건을 초안으로 만들었어요' + (cards.length > waits ? ' (' + (cards.length - waits) + '건은 마감이 지났거나' + (o.mode === 'open' ? ' 마감일을 못 찾았거나' : '') + ' TV에 맞지 않아 뺌)' : '') +
                     (inRange.length > cards.length ? '. 나머지 ' + (inRange.length - cards.length) + '건은 다음 확인 때 이어서 만들어요' : '') +
@@ -648,6 +674,29 @@ function apiUpdateWatch(code, id, opt) {
   update_('source', hit._row, { '확인시각': o.time, '요일': o.days, '최근일수': o.store });
   log_('게시판 설정', '', u.name + ' ' + hit['이름'] + ' → ' + o.days + ' ' + o.time + ', ' + o.label, '', '', '변경');
   return apiState(code);
+}
+
+/* 게시판 승인(한 번): 지금 승인대기인 이 게시판 글을 송출하고, 앞으로 새 글은 AI·규칙 검사만 거쳐 바로 송출한다.
+   on=false 면 다시 글마다 승인으로 (이미 송출 중인 글은 마감까지 그대로) */
+function apiBoardAuto(code, id, on) {
+  var u = auth_(code), hit = null, n = 0, left = 0;
+  readAll_('source').forEach(function (s) { if (s.ID === id) hit = s; });
+  if (!hit || hit['상태'] !== '사용' || (u.role !== 'admin' && hit['부서'] !== u.dept)) throw new Error('게시판을 찾을 수 없습니다');
+  sourceHead_(); contentHead_();
+  update_('source', hit._row, { '자동송출': on ? 'Y' : '' });
+  if (on) readAll_('content').forEach(function (c) {
+    var mine = c['수집원'] === id || (!c['수집원'] && c['부서'] === hit['부서'] && c['출처'] === (hit['방식'] === '로그인' ? '포털 ' : '게시판 ') + hit['이름']);
+    if (!mine || c['상태'] !== APP.STATUS.WAIT && c['상태'] !== APP.STATUS.LIVE) return;
+    var ch = { '수집원': id };
+    if (c['상태'] === APP.STATUS.WAIT) {
+      if (risky_(c['확인필요']) || (c['송출종료'] && c['송출종료'] < today_())) { left++; return; }
+      ch['상태'] = APP.STATUS.LIVE; ch['승인시각'] = now_(); ch['처리자'] = APP.AUTO_BY; ch['TV'] = c['TV'] || hit['TV'] || '전체'; n++;
+    }
+    update_('content', c._row, ch);
+  });
+  log_('게시판 승인', '', u.name + ' ' + hit['이름'] + (on ? ' 자동 송출 승인 (바로 송출 ' + n + '건, 직접 확인 ' + left + '건)' : ' → 글마다 승인'), '', '', on ? '자동송출' : '변경');
+  var st = apiState(code); st.autoCount = n; st.autoLeft = left;
+  return st;
 }
 
 function apiStopWatch(code, id) {
@@ -686,7 +735,7 @@ function watchBoards() {
           if (page.error) return;
           var d = depts[s['부서']] || {};
           made.push(analyze_({ source: '게시판 ' + s['이름'], dept: s['부서'], url: p.url, key: p.url, title: p.title,
-                               body: page.text, files: page.images || [], tvs: s['TV'], template: d['기본템플릿'] || '', openOnly: o.mode === 'open' }));
+                               body: page.text, files: page.images || [], imageUrls: page.imageUrls || [], sourceId: s.ID, auto: s['자동송출'] === 'Y', tvs: s['TV'], template: d['기본템플릿'] || '', openOnly: o.mode === 'open' }));
           keys[p.url] = 1; n++;
         } catch (e) { log_('게시판 확인', '', p.url + ' 오류: ' + e, '', '', '실패'); }
       });
@@ -799,7 +848,7 @@ function addSlides_(u, blob, slidesId, text) {
   } finally { if (made) DriveApp.getFileById(made).setTrashed(true); }
   if (!ids.length) throw new Error('슬라이드를 읽지 못했어요');
   var first = DriveApp.getFileById(ids[0]).getBlob();
-  var card = analyze_({ source: '콘솔 올리기 (PPT ' + ids.length + '장)', dept: u.dept || '진로취업', by: u.name, files: [first],
+  var card = analyze_({ source: '콘솔 올리기 (PPT ' + ids.length + '장)', dept: u.dept || '진로취업', by: u.name, files: [first], imageId: ids[0],
                         body: (text || '') + '\n(PPT 슬라이드 ' + ids.length + '장 중 첫 장)', title: blob ? blob.getName().replace(/\.\w+$/, '') : '',
                         tvs: u.defaultTv || '', template: u.defaultTemplate || '' });
   var c = findContent_(card.id);
