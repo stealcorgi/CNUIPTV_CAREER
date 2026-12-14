@@ -351,6 +351,11 @@
 
   <!-- (2) 송출관리: 지금 송출중 -->
   <section id="tab-live" style="display:none">
+    <div class="bulk" id="lbulk"><label><input type="checkbox" id="lpickAll" class="pick"> 전체 선택</label>
+      <span id="lpickN" class="hint" style="margin:0">0건 선택</span>
+      <select id="lbulkTv"></select><button class="primary" id="lbulkTvOk">이 TV로 송출</button>
+      <input type="date" id="lbulkEnd" style="width:auto;flex:none;padding:7px;border:1px solid var(--line);border-radius:8px;font:inherit"><button id="lbulkEndOk">종료일 변경</button>
+      <button class="danger" id="lbulkStop">선택 송출 중지</button></div>
     <div id="liveList"></div>
   </section>
 
@@ -971,7 +976,8 @@ function draw(s) {
   if (!s.live.length) ll.innerHTML = '<div class="card empty">지금 송출 중인 홍보물이 없어요</div>';
   s.live.forEach(function (c) {
     var el = document.createElement('div'); el.className = 'card mini';
-    el.innerHTML = '<div class="preview"></div><div class="body"><h3>' + esc(c.title) + '</h3>' +
+    el.innerHTML = '<input type="checkbox" class="pick" data-lpick="' + esc(c.id) + '" style="align-self:flex-start;margin:6px 4px 0 0">' +
+      '<div class="preview"></div><div class="body"><h3>' + esc(c.title) + '</h3>' +
       '<div class="meta">' + esc(c.start) + ' ~ ' + esc(c.end) + ' · TV: ' + esc(c.tvs || '전체') + ' · ' + esc(c.source) + '</div>' +
       '<div class="row" style="margin-top:10px;max-width:420px"><input type="date" value="' + esc(c.end) + '"><button>종료일 변경</button><button class="danger">송출 중지</button></div></div>';
     ll.appendChild(el);
@@ -986,7 +992,25 @@ function draw(s) {
       call('apiStop', CODE, c.id).then(function (s2) { draw(s2); toast('중지했어요. 2분 안에 TV에서 내려갑니다.'); }).catch(err);
     };
   });
+  var lt = $('lbulkTv').value;
+  $('lbulkTv').innerHTML = TVS.map(function (t) { return '<option value="' + esc(t.code) + '">' + esc(t.name) + '(' + esc(t.code) + ')</option>'; }).join('') +
+    (TVS.length > 1 ? '<option value="' + esc(TVS.map(function (t) { return t.code; }).join(',')) + '">우리 TV 전부</option>' : '');
+  if (lt) $('lbulkTv').value = lt; if ($('lbulkTv').selectedIndex < 0) $('lbulkTv').selectedIndex = 0;
+  $('lbulk').style.display = s.live.length ? '' : 'none'; $('lpickAll').checked = false; lpickCount();
 }
+
+/* ---------- ② 송출 중인 것 한꺼번에: TV 바꿔 송출·종료일 변경·중지 ---------- */
+function lpicked() { return [].map.call(document.querySelectorAll('#liveList [data-lpick]:checked'), function (i) { return i.dataset.lpick; }); }
+function lpickCount() { var n = lpicked().length; $('lpickN').textContent = n + '건 선택'; $('lbulkTvOk').disabled = $('lbulkEndOk').disabled = $('lbulkStop').disabled = !n; }
+$('liveList').addEventListener('change', function (e) { if (e.target.dataset.lpick != null) lpickCount(); });
+$('lpickAll').onchange = function () { var on = this.checked; document.querySelectorAll('#liveList [data-lpick]').forEach(function (i) { i.checked = on; }); lpickCount(); };
+function liveMany(op, ask, done) {
+  var ids = lpicked(); if (!ids.length || !confirm(ids.length + '건을 ' + ask)) return;
+  call('apiLiveMany', CODE, ids, op).then(function (s) { draw(s); toast(ids.length + '건 ' + done); }).catch(err);
+}
+$('lbulkTvOk').onclick = function () { var tv = $('lbulkTv').value; liveMany({ tv: tv }, tv + ' TV로 송출할까요?\n(지금 정해진 TV 대신 이 TV에 나옵니다)', tv + ' TV로 바꿨어요. 2분 안에 TV에 반영됩니다.'); };
+$('lbulkEndOk').onclick = function () { var d = $('lbulkEnd').value; if (!d) return toast('종료일을 골라 주세요'); liveMany({ end: d }, '종료일을 ' + d + '로 바꿀까요?', '종료일을 바꿨어요'); };
+$('lbulkStop').onclick = function () { liveMany({ stop: true }, '송출 중지할까요?', '중지했어요. 2분 안에 TV에서 내려갑니다.'); };
 
 /* ---------- ② 한꺼번에 승인·반려 ---------- */
 function picked() { return [].map.call(document.querySelectorAll('#waitList [data-pick]:checked'), function (i) { return i.dataset.pick; }); }
@@ -1025,7 +1049,9 @@ function drawProg(p) {
   var items = p.items, byId = {}; items.forEach(function (i) { byId[i.id] = i; });
   var body = $('progBody'); body.innerHTML = '';
   var c1 = document.createElement('div'); c1.className = 'card';
-  c1.innerHTML = '<b>① ' + esc(p.tv) + ' 에서 보여줄 홍보물</b> <span class="hint">체크한 것만 이 TV에 나옵니다</span><div class="onlist"></div>' +
+  c1.innerHTML = '<b>① ' + esc(p.tv) + ' 에서 보여줄 홍보물</b> <span class="hint">체크한 것만 이 TV에 나옵니다</span>' +
+    (items.length ? ' <button data-all="1" style="padding:4px 10px;font-size:13px">전체 체크</button> <button data-all="0" style="padding:4px 10px;font-size:13px">전체 해제</button>' : '') +
+    '<div class="onlist"></div>' +
     '<p class="hint">TV 화면 주소: <a href="' + BASE + '?tv=' + encodeURIComponent(p.tv) + '" target="_blank">' + BASE + '?tv=' + esc(p.tv) + '</a></p>';
   var ol = c1.querySelector('.onlist');
   if (!items.length) ol.innerHTML = '<p class="hint">송출 중인 홍보물이 없어요. (2) 송출관리 → 승인대기에서 먼저 승인하세요.</p>';
@@ -1067,6 +1093,9 @@ function drawProg(p) {
     });
     seq();
   }
+  c1.querySelectorAll('[data-all]').forEach(function (b) {
+    b.onclick = function () { var on = b.dataset.all === '1'; c1.querySelectorAll('[data-on]').forEach(function (i) { i.checked = on; }); seq(); };
+  });
   function onIds() { return [].map.call(c1.querySelectorAll('[data-on]:checked'), function (i) { return i.dataset.on; }); }
   function seq() {                                // 한 바퀴 재생 순서 미리보기
     var on = onIds(), named = {}, out = [], tot = 0;
