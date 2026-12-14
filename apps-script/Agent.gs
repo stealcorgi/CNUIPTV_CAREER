@@ -264,6 +264,11 @@ function savePoster_(blob, title) {
 function apiUpload(code, payload) {
   var u = auth_(code);
   var url = String(payload.url || '').trim();
+  if (url && !/^https?:\/\//i.test(url)) {        // 'www.….kr/…' 처럼 앞부분이 빠진 주소는 https:// 를 붙이고, 주소가 아니면 안내
+    if (!/^[\w-]+(\.[\w-]+)+([\/?#:]|$)/.test(url)) throw new Error('링크는 https:// 로 시작하는 주소로 넣어 주세요');
+    url = 'https://' + url;
+  }
+  payload.url = url;
   var yt = url.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{11})/);
   if (yt) return addVideo_(u, { youtube: yt[1] }, url, payload.text, payload.request);
   if (/\.(mp4|webm)(\?|$)/i.test(url)) return addVideo_(u, { video: url }, url, payload.text, payload.request);
@@ -357,12 +362,23 @@ function checkMail() {
   threads.forEach(function (th) {
     th.getMessages().forEach(function (m) {
       if (!m.isUnread()) return;
-      m.markRead();
       var from = (m.getFrom().match(/<([^>]+)>/) || [, m.getFrom()])[1].toLowerCase(), dept = '', tv = '';
       depts.forEach(function (d) { if (String(d['담당메일']).toLowerCase() === from && d['부서'] !== '시연용') { dept = d['부서']; tv = d['기본TV']; } });
+      var tryKey = 'mailtry_' + m.getId(), cache = CacheService.getScriptCache();
       try {
         var card = analyze_({ source: '메일', dept: dept || '미지정', title: m.getSubject(), body: m.getPlainBody(),
                               files: m.getAttachments({ includeInlineImages: true }), tvs: tv });
+      } catch (e) {
+        // AI 일시 오류 등으로 실패하면 읽지 않은 채로 두고 다음 확인(10분 뒤)에 다시. 3번 실패하면 보낸 사람에게 알리고 끝낸다
+        var n = (+cache.get(tryKey) || 0) + 1;
+        log_('메일', '', '오류(' + n + '번째): ' + e, '', '', '실패');
+        if (n < 3) { cache.put(tryKey, String(n), 21600); return; }
+        m.markRead();
+        try { m.reply('CNU IPTV 도우미입니다. 보내 주신 메일을 3번 시도했지만 처리하지 못했습니다.\n번거로우시겠지만 콘솔의 홍보요청에서 직접 올려 주세요.'); } catch (e2) {}
+        return;
+      }
+      m.markRead();                                   // 초안을 만든 뒤에 읽음 표시
+      try {
         m.reply('CNU IPTV 도우미입니다. 보내 주신 내용으로 ' + (card.status === APP.STATUS.WAIT ? '초안을 만들었습니다.' : '검토했지만 TV 송출에서 제외했습니다.') +
                 '\n\n제목: ' + card.title + '\n판단: ' + card.reason +
                 (card.check ? '\n확인 필요: ' + card.check : '') +
@@ -664,7 +680,8 @@ function isDue_(s, now) {
 }
 
 /* 수집기: 한 게시판 확인 끝 { id, seen:[원문키], failed:[다시 읽을 원문키], result, fail } */
-function sourceDone_(b) {
+function sourceDone_(b) { return locked_(function () { return sourceDoneNow_(b); }); }   // 콘솔의 게시판 수정·중지와 겹치지 않게
+function sourceDoneNow_(b) {
   var hit = null;
   readAll_('source').forEach(function (s) { if (s.ID === b.id) hit = s; });
   if (!hit) return { error: '수집원 없음: ' + b.id };
@@ -805,7 +822,8 @@ function apiBoardAuto_(code, id, on) {
   return st;
 }
 
-function apiStopWatch(code, id) {
+function apiStopWatch(code, id) { return locked_(function () { return apiStopWatch_(code, id); }); }
+function apiStopWatch_(code, id) {
   var u = auth_(code), hit = null;
   readAll_('source').forEach(function (s) { if (s.ID === id) hit = s; });
   if (!hit || (u.role !== 'admin' && hit['부서'] !== u.dept)) throw new Error('게시판을 찾을 수 없습니다');
@@ -945,7 +963,12 @@ function addSlides_(u, blob, slidesId, text, request) {
     slidesId = made = f.id;
   }
   try {
-    var pres = Slides.Presentations.get(slidesId, { fields: 'slides.objectId' }), ids = [];
+    var pres, ids = [];
+    try { pres = Slides.Presentations.get(slidesId, { fields: 'slides.objectId' }); }
+    catch (e) {
+      if (blob) throw e;
+      throw new Error('구글 슬라이드를 열 수 없어요. 공유를 "링크가 있는 모든 사용자 - 뷰어"로 바꾼 뒤 다시 올려 주세요');
+    }
     (pres.slides || []).slice(0, 30).forEach(function (sl, i) {
       var th = Slides.Presentations.Pages.getThumbnail(slidesId, sl.objectId,
                  { 'thumbnailProperties.thumbnailSize': 'LARGE', 'thumbnailProperties.mimeType': 'PNG' });
@@ -970,11 +993,19 @@ function addSlides_(u, blob, slidesId, text, request) {
 
 /* TV가 올린 영상을 나눠 받는다(한 번에 4MB). 송출 중인 콘텐츠의 영상만 준다 → { total, mime, data(base64) } */
 var VIDEO_PART = 4 * 1024 * 1024;
+/* 송출 중인 영상 파일 목록: 영상 한 편을 여러 조각으로 받을 때마다 시트를 읽지 않도록 5분 기억 (시트가 바뀌면 plgen 이 바뀌어 새로 읽는다) */
+function liveVideoIds_() {
+  var c = CacheService.getScriptCache(), key = ['vids', c.get('plgen') || '0', today_()].join('|'), hit = c.get(key);
+  if (hit) return JSON.parse(hit);
+  var ids = readAll_('content').filter(function (r) { return r['상태'] === APP.STATUS.LIVE && r['형식'] === '영상'; })
+    .map(function (r) { return (parseJson_(r['미디어']) || {}).file; }).filter(Boolean);
+  c.put(key, JSON.stringify(ids), 300);
+  return ids;
+}
+
 function videoPart_(id, n) {
   id = String(id || ''); n = Math.max(0, Math.floor(+n || 0));
-  var ok = /^[\w-]{20,}$/.test(id) && readAll_('content').some(function (c) {
-    return c['상태'] === APP.STATUS.LIVE && c['형식'] === '영상' && (parseJson_(c['미디어']) || {}).file === id;
-  });
+  var ok = /^[\w-]{20,}$/.test(id) && liveVideoIds_().indexOf(id) >= 0;
   if (!ok) return { error: '송출 중인 영상이 아닙니다' };
   var res = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + id + '?alt=media', { muteHttpExceptions: true,
     headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), Range: 'bytes=' + n * VIDEO_PART + '-' + ((n + 1) * VIDEO_PART - 1) } });
