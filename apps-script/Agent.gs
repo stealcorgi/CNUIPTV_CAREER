@@ -6,7 +6,7 @@
  *   모든 단계는 '로그' 탭에 시간·토큰과 함께 남는다(설명서의 활용과정·검증 근거).
  */
 
-var PROMPT_VERSION = 'v1.5';   // v1.5: '추후 공지·미정'은 빈칸+확인 필요, 행사 일시와 신청 기간을 나눠 적기 / v1.1: 본문 이미지까지 읽기, 확인필요 항목 한글 표시 / v1.2: 게시판 자동 확인(목록 추출 프롬프트 ②) / v1.3: 확인 시각·기간 지정, 템플릿 파일 읽기(프롬프트 ④) / v1.4: 제목 칸(title_area), PPT·영상 송출
+var PROMPT_VERSION = 'v1.6';   // v1.6: 연도 없는 날짜는 게시일 기준, 지난 날짜를 내년으로 넘기지 않기 / v1.5: '추후 공지·미정'은 빈칸+확인 필요, 행사 일시와 신청 기간을 나눠 적기 / v1.1: 본문 이미지까지 읽기, 확인필요 항목 한글 표시 / v1.2: 게시판 자동 확인(목록 추출 프롬프트 ②) / v1.3: 확인 시각·기간 지정, 템플릿 파일 읽기(프롬프트 ④) / v1.4: 제목 칸(title_area), PPT·영상 송출
 var GEMINI_MODEL = 'gemini-3.5-flash';   // 2026-12-08 확인: 2.5-flash 는 신규 사용자 사용 불가(404)
 
 /* ---------- 프롬프트 ① 판단·추출 ---------- */
@@ -24,7 +24,7 @@ var EXTRACT_PROMPT = [
   '   - lines: 핵심 내용 최대 3줄, 각 24자 이내. 혜택·내용·조건 순서.',
   '   - period: 행사·프로그램이 실제로 열리는 날짜·시간을 사람이 읽는 형태로(예: "12. 17.(목) 14:00 ~ 17:00"). 행사 일시가 없는 채용·모집 글만 모집 기간을 쓴다.',
   '   - apply: 신청 방법. 행사 일시와 신청 기간이 따로 있으면 신청 기간도 함께 쓴다(예: "1. 8.(금)까지 취업진로포털에서 신청").',
-  '   - end_date: 신청 마감일 또는 행사 마지막 날(YYYY-MM-DD). 연도가 없으면 오늘 이후의 가장 가까운 날짜로 본다.',
+  '   - end_date: 신청 마감일 또는 행사 마지막 날(YYYY-MM-DD). 연도가 없으면 게시일(없으면 오늘)과 같은 해로 보고, 그 날짜가 게시일보다 앞설 때만 다음 해로 본다. 이미 지난 날짜를 내년 행사로 바꾸지 않는다. 연도를 확정할 수 없으면 빈 문자열로 두고 needs_check 에 end_date 를 넣는다.',
   '   - category: 채용 / 프로그램 / 행사 / 모집 / 공모전 / 안내 중 하나.',
   '3) evidence 에 날짜·대상·장소 등 중요한 값마다 근거가 된 원문 문장을 그대로 짧게 인용한다.',
   '4) reason 에 적합/부적합 판단 이유를 한 문장으로 쓴다.',
@@ -101,9 +101,12 @@ function gemini_(parts, opt) {
   var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent';
   var t0 = Date.now(), last;
   for (var attempt = 0; attempt < 3; attempt++) {          // 일시 오류(429/5xx)는 잠깐 쉬고 다시
-    var res = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-                                       headers: { 'x-goog-api-key': key }, payload: JSON.stringify(body) });
-    var code = res.getResponseCode();
+    var res = null;
+    try {
+      res = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+                                     headers: { 'x-goog-api-key': key }, payload: JSON.stringify(body) });
+    } catch (err) { last = '연결 오류 ' + String(err.message || err).slice(0, 200); }   // 네트워크 끊김·시간 초과도 다시
+    var code = res ? res.getResponseCode() : 0;
     if (code === 200) {
       var d = JSON.parse(res.getContentText());
       var cand = d.candidates && d.candidates[0], ps = (cand && cand.content && cand.content.parts) || [];
@@ -112,9 +115,11 @@ function gemini_(parts, opt) {
       if (opt.schema) out.json = geminiJson_(text, (cand && cand.finishReason) || (d.promptFeedback && d.promptFeedback.blockReason) || '');
       return out;
     }
-    last = code + ' ' + res.getContentText().slice(0, 300);
-    if (code !== 429 && code < 500) break;
-    Utilities.sleep(2000 * (attempt + 1));
+    if (res) {
+      last = code + ' ' + res.getContentText().slice(0, 300);
+      if (code !== 429 && code < 500) break;
+    }
+    if (attempt < 2) Utilities.sleep(2000 * (attempt + 1) + Math.floor(Math.random() * 1000));   // 마지막 실패 뒤에는 기다리지 않는다
   }
   throw new Error('Gemini 오류: ' + last);
 }
@@ -156,19 +161,22 @@ function analyze_(input) {
   var parts = [];
   var text = ['[게시판/출처] ' + (input.board || input.source || ''),
               '[제목] ' + (input.title || ''),
+              '[게시일] ' + (input.date || '알 수 없음'),
               '[주소] ' + (input.url || ''),
               '[본문]\n' + String(input.body || '').slice(0, 12000)].join('\n') +
              (input.request ? '\n\n[담당자 추가 요청]\n' + String(input.request).slice(0, 500) : '');
   parts.push({ text: text });
-  var poster = null, posterUrl = '';
-  (input.files || []).slice(0, 4).forEach(function (b, i) {
+  var poster = null, posterUrl = '', total = 0, dropped = 0, MAX_ATTACH = 14 * 1024 * 1024;   // Gemini 한 번 요청 20MB(Base64 포함) 안으로
+  (input.files || []).forEach(function (b, i) {
     var mime = b.getContentType();
     if (!/^image\/|application\/pdf/.test(mime)) return;
-    if (b.getBytes().length > 15 * 1024 * 1024) return;
+    var size = b.getBytes().length;
+    if (parts.length > 4 || total + size > MAX_ATTACH) { dropped++; return; }
+    total += size;
     parts.push({ inlineData: { mimeType: mime, data: Utilities.base64Encode(b.getBytes()) } });
     if (!poster) { poster = b; posterUrl = (input.imageUrls || [])[i] || ''; }
   });
-  step('읽기', '글 ' + String(input.body || '').length + '자, 첨부 ' + (parts.length - 1) + '개');
+  step('읽기', '글 ' + String(input.body || '').length + '자, 첨부 ' + (parts.length - 1) + '개' + (dropped ? ' (용량·개수 초과로 ' + dropped + '개 제외)' : ''));
 
   // 2) 판단·추출 (Gemini)
   var sys = EXTRACT_PROMPT.replace('{{TODAY}}', today_()).replace('{{SOURCE}}', input.source || '');
@@ -178,6 +186,7 @@ function analyze_(input) {
 
   // 3) 규칙 검사 (코드로: AI 답을 그대로 믿지 않는다)
   var check = validate_(ai, input);
+  if (dropped) { check.needs.push('첨부 ' + dropped + '개 제외(용량·개수 초과)'); check.notes.push('첨부 ' + dropped + '개 제외'); }
   step('규칙 검사', check.notes.length ? check.notes.join(' / ') : '이상 없음');
 
   // 4) 초안 저장
@@ -185,6 +194,8 @@ function analyze_(input) {
   var imageId = input.imageId || '';
   if (!imageId && poster && check.suitable) imageId = input.imageUrls ? tvImageUrl_(posterUrl, poster) : savePoster_(poster, ai.title);
   var auto = !!input.auto && check.suitable && !risky_(check.needs.join(', '));
+  var autoTv = auto ? autoTv_(input.dept, input.tvs) : '';
+  if (!autoTv) auto = false;                                     // 이 부서가 송출할 수 있는 TV가 없으면 사람 승인으로
   var status = !check.suitable ? APP.STATUS.SKIP : auto ? APP.STATUS.LIVE : APP.STATUS.WAIT;
   var id = 'C' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss') + randomCode_(3);
   var row = {
@@ -192,7 +203,7 @@ function analyze_(input) {
     '부서': input.dept || '', '원문주소': input.url || '', '원문키': input.key || '',
     '분류': ai.category, '제목': check.title, '핵심1': (ai.lines || [])[0] || '', '핵심2': (ai.lines || [])[1] || '',
     '핵심3': (ai.lines || [])[2] || '', '기간표시': ai.period, '대상': ai.target, '장소': ai.place, '신청': ai.apply,
-    '송출시작': today_(), '송출종료': check.end, 'TV': input.tvs || (auto ? '전체' : ''), '이미지': imageId, '표시초': 15,
+    '송출시작': today_(), '송출종료': check.end, 'TV': auto ? autoTv : (input.tvs || ''), '이미지': imageId, '표시초': 15,
     '적합': check.suitable ? 'Y' : 'N', '판단이유': check.reason, '확인필요': check.needs.join(', '),
     '근거': (ai.evidence || []).map(function (e) { return e.field + ': "' + e.quote + '"'; }).join('\n').slice(0, 2000),
     '등록시각': now_(), '수정횟수': 0, '프롬프트버전': PROMPT_VERSION, '토큰수': r.tokens,
@@ -221,10 +232,11 @@ function validate_(ai, input) {
   var notes = [], suitable = !!ai.suitable, reason = ai.reason || '';
   var needs = (ai.needs_check || []).map(function (k) { return KO[k] || k; });
   var today = today_(), end = String(ai.end_date || '').trim();
-  if (end && !/^\d{4}-\d{2}-\d{2}$/.test(end)) { notes.push('종료일 형식 오류 → 비움'); end = ''; }
+  if (end && !realDate_(end)) { notes.push('종료일 형식 오류(' + end + ') → 비움'); end = ''; needs.push('마감일'); }
   if (end && end < today) { suitable = false; reason = '마감일(' + end + ')이 지났습니다'; notes.push('마감 지남'); }
   if (!end && input.openOnly) { suitable = false; reason = '진행중·모집중인지 알 수 없어 뺐습니다(마감일 없음)'; notes.push('진행중 모드: 마감일 없음'); }
   if (!end) { end = addDays_(today, 14); needs.push('송출 끝(마감일 없어 14일로 임시)'); notes.push('마감일 없음 → 14일 뒤로 임시 설정'); }
+  if (end > addDays_(today, 270)) { needs.push('마감일 연도 확인'); notes.push('마감일이 9개월 넘게 남음(' + end + ') → 연도 확인'); }
   if (end > addDays_(today, 90)) { end = addDays_(today, 90); notes.push('송출 기간 최대 90일로 제한'); }
   if (ai.personal_info) { suitable = false; reason = '개인정보가 포함되어 TV 송출에서 제외'; notes.push('개인정보'); }
   var body = String(input.body || '') + ' ' + (ai.lines || []).join(' ');
@@ -237,8 +249,14 @@ function validate_(ai, input) {
 
 function uniq_(a) { var s = {}; return a.filter(function (x) { if (!x || s[x]) return false; s[x] = 1; return true; }); }
 
-/* 자동 송출하지 않고 사람이 꼭 봐야 하는 글: 개인 연락처가 있을 수 있거나 제목을 못 읽은 글 */
-function risky_(needs) { return /개인 연락처|제목(?! 길이)/.test(String(needs || '')); }
+/* 자동 송출하지 않고 사람이 꼭 봐야 하는 글: 개인 연락처가 있을 수 있거나, 제목을 못 읽었거나, 마감일이 없거나 불확실한 글 */
+function risky_(needs) { return /개인 연락처|제목(?! 길이)|마감일|송출 끝/.test(String(needs || '')); }
+
+/* 자동 송출 TV: 게시판 부서가 보낼 수 있는 TV로만 ('전체'면 그 부서 TV + 공용 TV). 없으면 '' → 승인대기 */
+function autoTv_(dept, tvs) {
+  var u = { role: dept && dept === adminDept_() ? 'admin' : 'dept', dept: dept || '' };
+  try { var t = tvTarget_(u, tvs || '전체'); return t === '없음' ? '' : t; } catch (e) { return ''; }
+}
 
 /* TV(https 화면)가 바로 불러올 수 있는 그림 주소. http 주소는 https 로도 열리는지 확인하고, 안 되면 글자 화면으로 */
 function tvImageUrl_(url, blob) {
@@ -761,7 +779,7 @@ function apiWatch(code, url, name, tvs, opt) {
     try {
       var page = readLink_(p.url);
       if (page.error) return;
-      cards.push(analyze_({ source: '게시판 ' + (name || ''), dept: dept, url: p.url, key: p.url, title: p.title,
+      cards.push(analyze_({ source: '게시판 ' + (name || ''), dept: dept, url: p.url, key: p.url, title: p.title, date: p.date || '',
                             body: page.text, files: page.images || [], imageUrls: page.imageUrls || [], sourceId: id, tvs: tvs, template: o.tpl || d['기본템플릿'] || '', openOnly: o.mode === 'open' }));
     } catch (e) { log_('게시판 등록', '', p.url + ' 오류: ' + e, '', '', '실패'); }
   });
@@ -817,7 +835,9 @@ function apiBoardAuto_(code, id, on) {
     var ch = { '수집원': id };
     if (c['상태'] === APP.STATUS.WAIT) {
       if (risky_(c['확인필요']) || (c['송출종료'] && c['송출종료'] < today_())) { left++; return; }
-      ch['상태'] = APP.STATUS.LIVE; ch['승인시각'] = now_(); ch['처리자'] = APP.AUTO_BY; ch['TV'] = c['TV'] || hit['TV'] || '전체'; n++;
+      var tv = autoTv_(hit['부서'], c['TV'] || hit['TV']);
+      if (!tv) { left++; return; }
+      ch['상태'] = APP.STATUS.LIVE; ch['승인시각'] = now_(); ch['처리자'] = APP.AUTO_BY; ch['TV'] = tv; n++;
     }
     update_('content', c._row, ch);
   });
@@ -863,12 +883,12 @@ function watchBoards(e) {
           var page = readLink_(p.url);
           if (page.error) throw new Error(page.error);
           var d = depts[s['부서']] || {};
-          made.push(analyze_({ source: '게시판 ' + s['이름'], dept: s['부서'], url: p.url, key: p.url, title: p.title,
+          made.push(analyze_({ source: '게시판 ' + s['이름'], dept: s['부서'], url: p.url, key: p.url, title: p.title, date: p.date || '',
                                body: page.text, files: page.images || [], imageUrls: page.imageUrls || [], sourceId: s.ID, auto: s['자동송출'] === 'Y', tvs: s['TV'], template: srcTpl_(s, d), openOnly: o.mode === 'open' }));
           keys[p.url] = 1; n++; seen.push(p.url);
         } catch (e) { bad++; retryLater_(seen, p.url); log_('게시판 확인', '', p.url + ' 오류: ' + e, '', '', '실패'); }
       });
-      update_('source', s._row, { '본글목록': JSON.stringify(seen.slice(-300)), '마지막확인': now_(),
+      update_('source', s._row, { '본글목록': JSON.stringify(seen.slice(-300)), '마지막확인': left ? String(s['마지막확인'] || '') : now_(),   // 남은 글이 있으면 '오늘 확인'으로 치지 않아 15분 뒤 이어서
                                   '마지막결과': '새 글 ' + fresh.length + '건, 초안 ' + n + '건' + (bad ? ', 읽기 실패 ' + bad + '건' : '') + (left ? ', 다음에 ' + left + '건' : ''), '연속실패': 0 });
     } catch (e) {
       var fails = (+s['연속실패'] || 0) + 1;
