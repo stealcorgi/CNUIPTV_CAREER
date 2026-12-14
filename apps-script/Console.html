@@ -392,6 +392,7 @@ function call(fn) {
   var args = [].slice.call(arguments, 1), at = SESSION;
   return new Promise(function (ok, no) {
     var r = google.script.run.withSuccessHandler(function (v) { if (at === SESSION) ok(v); }).withFailureHandler(function (e) { if (at === SESSION) no(e); });
+    if (!r[fn]) return no(new Error('콘솔이 새 버전으로 바뀌었어요. 이 창을 닫고 콘솔 주소를 다시 열어 주세요'));   // 배포 전에 열어 둔 화면
     r[fn].apply(r, args);
   });
 }
