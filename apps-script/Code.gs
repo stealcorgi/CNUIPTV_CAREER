@@ -156,8 +156,10 @@ function readAll_(k) {
   });
 }
 
+/* 시트는 '2026-12-14 16:10:29' 같은 글자를 날짜로 바꿔 저장한다. 시각이 있는 열은 시각까지 돌려줘야 한다
+   (마지막확인을 날짜만 돌려주던 탓에 '오늘 이미 봤다'를 몰라 게시판을 10분마다 다시 읽고 AI를 불렀다 — 2026-12-14 수정) */
 function fmtDate_(d, h) {
-  return /시각|신호/.test(h) ? Utilities.formatDate(d, 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss')
+  return /시각|신호|마지막확인/.test(h) ? Utilities.formatDate(d, 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss')
                              : Utilities.formatDate(d, 'Asia/Seoul', 'yyyy-MM-dd');
 }
 

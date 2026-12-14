@@ -609,11 +609,16 @@ function pickPosts_(url, rows) {
   rows = (rows || []).slice(0, 90);
   if (!rows.length) return [];
   var listText = rows.map(function (r, i) { return i + ' | ' + String(r.text || '').slice(0, 160); }).join('\n');
+  // 목록이 지난번과 똑같으면 AI를 다시 부르지 않는다 (6시간 기억). 새 글이 올라오면 줄이 바뀌어 다시 읽는다
+  var cache = CacheService.getScriptCache(), ck = 'pick_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, url + '\n' + listText, Utilities.Charset.UTF_8));
+  var hit = cache.get(ck);
+  if (hit) return JSON.parse(hit);
   var r = gemini_([{ text: listText }], { system: LIST_PROMPT.replace('{{TODAY}}', today_()), schema: LIST_SCHEMA });
   var out = (r.json.posts || []).filter(function (p) { return rows[p.n]; }).map(function (p) {
     return { n: p.n, title: p.title, date: /^\d{4}-\d{2}-\d{2}$/.test(p.date) ? p.date : '' };
   });
   log_('목록 읽기', '', url + ' → 게시글 ' + out.length + '개 (후보 줄 ' + rows.length + '개)', r.ms, r.tokens, '정상');
+  try { cache.put(ck, JSON.stringify(out), 21600); } catch (e) {}
   return out;
 }
 
