@@ -294,8 +294,8 @@ function apiUpload(code, payload) {
 
 /* 공개 웹페이지 읽기: 제목·본문 글자·대표 이미지(og:image) */
 function readLink_(url) {
-  if (/capd\.jnu\.ac\.kr|portal\.jnu\.ac\.kr/.test(url))
-    return { error: '학교 로그인이 필요한 주소라 직접 읽을 수 없어요. 포스터 사진을 올리거나, 포털 게시판 글은 자동 수집을 기다려 주세요.' };
+  if (isLoginUrl_(url))
+    return { error: '학교 사이트는 학교 밖 서버에서 열리지 않아 직접 읽을 수 없어요. 사무실 PC 수집기가 읽어 드려요.' };
   var res;
   try { res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true }); }
   catch (e) { return { error: '주소를 열 수 없어요: ' + e.message }; }
@@ -562,7 +562,9 @@ var LIST_SCHEMA = {
   required: ['posts']
 };
 
-function isLoginUrl_(url) { return /capd\.jnu\.ac\.kr|portal\.jnu\.ac\.kr|sso\.jnu\.ac\.kr/i.test(url); }
+/* 학교 사이트(jnu.ac.kr 전부)는 학교 밖 Google 서버에서 접속이 막혀 있다(2026-12-14 확인: 50초 뒤 '사용할 수 없는 주소').
+   포털처럼 로그인이 필요한 곳도 있으므로, 학교 사이트는 모두 사무실 PC 수집기가 읽는다 */
+function isLoginUrl_(url) { return /^https?:\/\/([^\/?#]*\.)?jnu\.ac\.kr([\/:?#]|$)/i.test(String(url || '').trim()); }
 
 /* 실패한 글은 '본 글'로 치지 않고 다음 확인 때 다시 읽는다. 3번 실패하면 포기(본 글로). 횟수는 본글목록에 '#1 주소' 로 적는다 */
 function retryLater_(seen, url) {
@@ -623,7 +625,7 @@ function queueLoginUrl_(u, url, text, tpl) {
                         '마지막결과': '사무실 PC 수집기 대기 중', '연속실패': 0, '등록시각': now_(), '확인시각': '', '요일': '매일', '최근일수': 21, '템플릿': tpl || '' });
     log_('올리기', '', u.name + ' 로그인 주소 → 수집기 요청: ' + url, '', '', '대기');
   }
-  return { kind: 'login', message: '학교 로그인이 필요한 주소예요. 사무실 PC 수집기가 포털에 로그인된 상태로 10분 안에 읽어서 승인대기로 올려 드려요.\n' +
+  return { kind: 'login', message: '학교 사이트 주소예요. 학교 사이트는 학교 밖 서버에서 열리지 않아, 사무실 PC 수집기가 10분 안에 읽어서 승인대기로 올려 드려요.\n' +
            '· 글 하나 주소면 그 글을, 게시판 목록 주소면 최근 3주 이내 글(최대 10건)을 초안으로 만듭니다.\n' +
            '· 진행 상황은 (1) 홍보요청 → 자동 홍보 아래 목록에서 볼 수 있어요. 포털 로그인이 풀려 있으면 "포털 로그인 필요" 알림을 드려요.' };
 }
@@ -714,7 +716,7 @@ function apiWatch(code, url, name, tvs, opt) {
                         '본글목록': '[]', '마지막결과': '사무실 PC 수집기가 확인 예정', '연속실패': 0, '등록시각': now_(),
                         '확인시각': o.time, '요일': o.days, '최근일수': o.store, '템플릿': o.tpl, '건수': o.per });
     log_('게시판 등록', '', u.name + ' 로그인 게시판 등록: ' + url + ' (' + when + ')', '', '', '로그인');
-    return { kind: 'login', message: '학교 포털 게시판이라 사무실 PC 수집기가 ' + when + '을 확인해서 승인대기로 올려 드려요.' };
+    return { kind: 'login', message: '학교 사이트 게시판이라(학교 밖 서버에서는 열리지 않음) 사무실 PC 수집기가 ' + when + '을 확인해서 승인대기로 올려 드려요.' };
   }
 
   var posts = listPosts_(url);

@@ -1,6 +1,6 @@
 """[대회] CNU IPTV 도우미 — 사무실 PC 포털 게시판 수집기
 
-학교 로그인(SSO+MFA)이 필요한 게시판은 Google 서버(Apps Script)가 열 수 없어서, 사무실 PC가 대신 읽는다.
+학교 사이트(jnu.ac.kr)는 Google 서버(Apps Script)에서 열리지 않고, 포털은 로그인(SSO+MFA)도 필요해서 사무실 PC가 대신 읽는다.
 
   1) 웹앱에서 '지금 확인할 로그인 게시판' 목록을 받는다 (POST action=sources)
      - 게시판 자동 확인(정한 요일·시각)과, 콘솔 '올리기'에 넣은 로그인 주소(1회 요청)
@@ -263,18 +263,17 @@ def main():
         if not sources:
             return
     log(f"확인할 곳 {len(sources)}개")
-    if not SOURCE_STATE.exists():
-        log("로그인 세션 파일이 없습니다 (아침 '학교 로그인 (IPTV)' 필요)")
-        if not dry:
-            alert_login_once()
-        return
     STATE_DIR.mkdir(exist_ok=True)
-    shutil.copyfile(SOURCE_STATE, COPY)          # 원본은 읽기만 한다
+    has_state = SOURCE_STATE.exists()
+    if has_state:
+        shutil.copyfile(SOURCE_STATE, COPY)      # 원본은 읽기만 한다
+    else:                                        # 학교 홈페이지처럼 로그인이 필요 없는 곳은 그대로 읽는다
+        log("로그인 세션 파일이 없습니다 (포털 게시판은 아침 '학교 로그인 (IPTV)' 필요)")
 
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
-        ctx = browser.new_context(storage_state=str(COPY), locale="ko-KR", viewport={"width": 1400, "height": 1000})
+        ctx = browser.new_context(storage_state=str(COPY) if has_state else None, locale="ko-KR", viewport={"width": 1400, "height": 1000})
         page = ctx.new_page()
         page.on("dialog", lambda d: d.dismiss())
         try:
@@ -295,7 +294,8 @@ def main():
                             api_post({"action": "done", "id": s["id"], "seen": [], "result": "실패: " + first_line(e), "fail": True})
                         except Exception:  # noqa: BLE001
                             pass
-            ctx.storage_state(path=str(COPY))    # 갱신된 쿠키는 복사본에만
+            if has_state:
+                ctx.storage_state(path=str(COPY))    # 갱신된 쿠키는 복사본에만
         finally:
             browser.close()
 

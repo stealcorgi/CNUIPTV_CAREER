@@ -704,7 +704,7 @@ var SAMPLE = { title: '2026 겨울방학 취업역량 집중 캠프', lines: ['3
 
 function drawSources(list) {
   $('srcList').innerHTML = (list || []).filter(function (x) { return x.status === '사용' || x.status === '1회'; }).map(function (x) {
-    return '<div class="src"><span class="chip ' + (x.type === '로그인' ? '' : 'on') + '">' + (x.type === '로그인' ? '🔒 포털' : '공개') + (x.status === '1회' ? ' · 1회 요청' : '') + '</span><div class="body"><b>' + esc(x.name) + '</b> ' +
+    return '<div class="src"><span class="chip ' + (x.type === '로그인' ? '' : 'on') + '">' + (x.type === '로그인' ? '🏫 사무실 PC' : '공개') + (x.status === '1회' ? ' · 1회 요청' : '') + '</span><div class="body"><b>' + esc(x.name) + '</b> ' +
       '<span class="chip">' + esc(x.days + ' ' + x.time + ' · ' + (x.mode === 'open' ? '진행중만' : '최근 ' + x.recent + '일')) + '</span>' +
       (x.status === '사용' ? '<span class="chip">' + esc((tplById(x.template) ? tplById(x.template).name : '부서 템플릿') + (x.per ? ' · ' + x.per + '개씩' : '')) + '</span>' : '') +
       (x.auto ? '<span class="chip on">자동 송출 중</span> ' : '<span class="chip">글마다 승인</span> ') +
