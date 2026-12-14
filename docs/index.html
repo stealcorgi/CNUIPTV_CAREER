@@ -40,10 +40,14 @@
   var DEBUG = qs.has('debug');
   var SAMPLE = qs.has('sample') || !CFG.API_URL;
   var CACHE_KEY = 'tv-playlist-' + TV;
-  var VERSION = '2026.12.10e';
+  var VERSION = '2026.12.14a';
   if (qs.get('tv')) try { localStorage.setItem('tv-code', TV); } catch (e) {}
 
   var stage = document.getElementById('stage');
+  /* 창 크기가 바뀌면(전체화면 해제·작업표시줄·배율 변경) 지금 화면도 새 크기에 맞춘다. 안 하면 처음 크기로 남아 아래가 잘린다 */
+  addEventListener('resize', function () {
+    [].forEach.call(stage.querySelectorAll('.layer'), function (l) { l.style.width = innerWidth + 'px'; l.style.height = innerHeight + 'px'; });
+  });
   var boards = {}, items = [], program = [], tvName = '', loadedAt = 0, status = '시작 전';
   var pos = -1, cur = null, timer = null, bootDay = new Date().toDateString();
 
