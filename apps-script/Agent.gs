@@ -179,7 +179,7 @@ function analyze_(input) {
   step('읽기', '글 ' + String(input.body || '').length + '자, 첨부 ' + (parts.length - 1) + '개' + (dropped ? ' (용량·개수 초과로 ' + dropped + '개 제외)' : ''));
 
   // 2) 판단·추출 (Gemini)
-  var sys = EXTRACT_PROMPT.replace('{{TODAY}}', today_()).replace('{{SOURCE}}', input.source || '');
+  var sys = fill_(EXTRACT_PROMPT, { TODAY: today_(), SOURCE: input.source || '' });
   var r = gemini_(parts, { system: sys, schema: EXTRACT_SCHEMA });
   var ai = r.json;
   step('판단·추출', (ai.suitable ? '적합' : '부적합') + ' — ' + ai.reason);
@@ -364,6 +364,11 @@ function fetchEach_(urls) {
   catch (e) { return urls.map(function (u) { try { return UrlFetchApp.fetch(u, { muteHttpExceptions: true }); } catch (x) { return null; } }); }
 }
 
+/* 프롬프트 빈칸 채우기. 글자에 $ 가 있어도 그대로 들어가도록(문자열 replace 의 $&·$' 특수 처리 피함) */
+function fill_(tpl, vals) {
+  return String(tpl).replace(/\{\{([A-Z]+)\}\}/g, function (all, k) { return Object.prototype.hasOwnProperty.call(vals, k) ? String(vals[k]) : all; });
+}
+
 function URL_(rel, base) {          // Apps Script 에는 URL 클래스가 없어서 간단히 절대주소로
   if (/^https?:\/\//.test(rel)) return rel;
   if (/^\/\//.test(rel)) return 'https:' + rel;
@@ -380,15 +385,24 @@ function checkMail(e) {
   var me = Session.getEffectiveUser().getEmail(), plus = me.replace('@', '+tv@');
   var threads = GmailApp.search('to:' + plus + ' is:unread newer_than:3d', 0, 10);
   if (!threads.length) return;
-  var depts = readAll_('dept');
+  var depts = readAll_('dept'), keys = {};
+  readAll_('content').forEach(function (c) { if (c['원문키']) keys[c['원문키']] = 1; });
   threads.forEach(function (th) {
     th.getMessages().forEach(function (m) {
       if (!m.isUnread()) return;
-      var from = (m.getFrom().match(/<([^>]+)>/) || [, m.getFrom()])[1].toLowerCase(), dept = '', tv = '';
-      depts.forEach(function (d) { if (String(d['담당메일']).toLowerCase() === from && d['부서'] !== '시연용') { dept = d['부서']; tv = d['기본TV']; } });
+      var from = (m.getFrom().match(/<([^>]+)>/) || [, m.getFrom()])[1].toLowerCase(), dept = '', tv = '', known = from === me.toLowerCase();
+      depts.forEach(function (d) {
+        if (String(d['담당메일']).toLowerCase() !== from) return;
+        known = true;
+        if (d['부서'] !== '시연용') { dept = d['부서']; tv = d['기본TV']; }
+      });
+      // 등록된 담당자(부서 담당메일·관리자)가 보낸 메일만 AI로 처리. 모르는 사람은 읽음 표시만(회신·AI 호출 없음)
+      if (!known) { m.markRead(); log_('메일', '', '등록되지 않은 보낸 사람이라 처리하지 않음: ' + from, '', '', '제외'); return; }
+      var mkey = 'mail:' + m.getId();
+      if (keys[mkey]) { m.markRead(); return; }               // 지난번에 초안까지 만들고 읽음 표시 전에 멈췄던 메일
       var tryKey = 'mailtry_' + m.getId(), cache = CacheService.getScriptCache();
       try {
-        var card = analyze_({ source: '메일', dept: dept || '미지정', title: m.getSubject(), body: m.getPlainBody(),
+        var card = analyze_({ source: '메일', dept: dept || adminDept_(), key: mkey, title: m.getSubject(), body: m.getPlainBody(),
                               files: m.getAttachments({ includeInlineImages: true }), tvs: tv });
       } catch (e) {
         // AI 일시 오류 등으로 실패하면 읽지 않은 채로 두고 다음 확인(10분 뒤)에 다시. 3번 실패하면 보낸 사람에게 알리고 끝낸다
@@ -492,8 +506,7 @@ function apiCommand(code, sentence) {
     return visible_(u, c) && [APP.STATUS.WAIT, APP.STATUS.LIVE, APP.STATUS.STOP].indexOf(c['상태']) >= 0;
   }).slice(-30).map(function (c) { return c.ID + ' | ' + c['상태'] + ' | ' + c['제목'] + ' | ' + c['송출종료']; }).join('\n');
   var dow = ['월', '화', '수', '목', '금', '토', '일'][+Utilities.formatDate(new Date(), 'Asia/Seoul', 'u') - 1] + '요일';
-  var sys = COMMAND_PROMPT.replace('{{TODAY}}', today_()).replace('{{DOW}}', dow)
-                          .replace('{{TVS}}', tvs).replace('{{CONTENTS}}', contents || '(없음)');
+  var sys = fill_(COMMAND_PROMPT, { TODAY: today_(), DOW: dow, TVS: tvs, CONTENTS: contents || '(없음)' });
   var r = gemini_([{ text: sentence }], { system: sys, tools: COMMAND_TOOLS });
   var call = null;
   r.parts.forEach(function (p) { if (p.functionCall && !call) call = p.functionCall; });
@@ -510,8 +523,12 @@ function realDate_(v) {
 function checkCall_(u, call, c) {
   var a = call.args || {}, sch = call.name === 'schedule_content', ext = call.name === 'extend_content';
   if ((sch || ext || call.name === 'stop_content') && (!c || !visible_(u, c))) return '그 콘텐츠를 찾지 못했어요. 제목을 조금 더 정확히 말해 주세요.';
+  if (sch && c['상태'] === APP.STATUS.SKIP) return 'AI가 제외한 글은 먼저 콘솔에서 [되살리기]로 승인대기에 옮긴 뒤 송출해 주세요.';
+  if (ext && c['상태'] !== APP.STATUS.LIVE && c['상태'] !== APP.STATUS.WAIT) return '송출 중이거나 승인대기인 글만 종료일을 바꿀 수 있어요.';
+  if (call.name === 'stop_content' && c['상태'] !== APP.STATUS.LIVE) return '그 글은 지금 송출 중이 아니에요.';
   if (a.tv_codes != null && !Array.isArray(a.tv_codes) || sch && !(a.tv_codes || []).length) return '어느 TV에 송출할지 알려 주세요.';
-  var ok = a.tv_codes && a.tv_codes.length ? tvsFor_(u).map(function (t) { return t.code; }) : [];
+  if (a.tv_codes) a.tv_codes = a.tv_codes.map(function (x) { return String(x).trim().toUpperCase(); });   // Code.gs 와 같은 기준(대문자)
+  var ok = a.tv_codes && a.tv_codes.length ? tvsFor_(u).map(function (t) { return String(t.code).toUpperCase(); }) : [];
   var bad = (a.tv_codes || []).filter(function (x) { return ok.indexOf(x) < 0; });
   if (bad.length) return '등록되지 않았거나 권한이 없는 TV예요: ' + bad.join(', ');
   if (sch || ext) {
@@ -540,7 +557,8 @@ function describeCall_(u, call) {
       return { kind: 'confirm', call: call, text: (a.name ? '「' + a.name + '」 ' : '') + a.url + '\n이 게시판을 ' + o.days + ' ' + o.time +
                '에 확인해서, 최근 ' + o.recent + '일 이내 글을 TV용 초안으로 만들어 승인 요청할까요?\n(지금 바로 최근 ' + o.recent + '일 글부터 만듭니다. 마감이 지난 글은 뺍니다.)' };
     case 'show_status':
-      var st = apiState_(u), lines = st.live.filter(function (x) { return !a.tv_code || tvMatch_(x.tvs, a.tv_code); })
+      var tvc = String(a.tv_code || '').trim().toUpperCase();
+      var st = apiState_(u), lines = st.live.filter(function (x) { return !tvc || tvMatch_(x.tvs, tvc); })
         .map(function (x) { return '· ' + x.title + ' (~' + x.end + ', ' + (x.tvs || '전체') + ')'; });
       return { kind: 'info', text: lines.length ? '지금 송출 중:\n' + lines.join('\n') : '지금 송출 중인 홍보물이 없어요.' };
     default:
@@ -651,7 +669,7 @@ function pickPosts_(url, rows) {
   var cache = CacheService.getScriptCache(), ck = 'pick_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, url + '\n' + listText, Utilities.Charset.UTF_8));
   var hit = cache.get(ck);
   if (hit) return JSON.parse(hit);
-  var r = gemini_([{ text: listText }], { system: LIST_PROMPT.replace('{{TODAY}}', today_()), schema: LIST_SCHEMA });
+  var r = gemini_([{ text: listText }], { system: fill_(LIST_PROMPT, { TODAY: today_() }), schema: LIST_SCHEMA });
   var out = (r.json.posts || []).filter(function (p) { return rows[p.n]; }).map(function (p) {
     return { n: p.n, title: p.title, date: /^\d{4}-\d{2}-\d{2}$/.test(p.date) ? p.date : '' };
   });
@@ -735,8 +753,8 @@ function srcTpl_(s, d) { return s && s['템플릿'] ? okTpl_(s['템플릿']) : (
 function watchOpt_(o) {
   o = o || {};
   var t = String(o.time instanceof Date ? Utilities.formatDate(o.time, 'Asia/Seoul', 'HH:mm') : (o.time || '')).match(/(\d{1,2}):(\d{2})/);
-  var h = t ? Math.min(23, +t[1]) : 8, m = t ? Math.min(45, Math.round(+t[2] / 15) * 15) : 30;
-  if (m === 60) m = 45;
+  var mins = t ? Math.min(23 * 60 + 45, Math.min(23, +t[1]) * 60 + Math.round(Math.min(59, +t[2]) / 15) * 15) : 8 * 60 + 30;   // 08:53 → 09:00
+  var h = Math.floor(mins / 60), m = mins % 60;
   var r = Math.max(1, Math.min(90, Math.round(+o.recent || 7)));
   var open = o.mode === 'open' || String(o.recent) === '진행중';
   return { time: ('0' + h).slice(-2) + ':' + ('0' + m).slice(-2), days: o.days === '매일' ? '매일' : '평일', recent: r,
@@ -989,6 +1007,12 @@ function addSlides_(u, blob, slidesId, text, request) {
   }
   try {
     var pres, ids = [];
+    if (!blob && u.role !== 'admin') {                // 주소로 받은 슬라이드는 '링크 공개'된 것만 (배포자 계정의 비공개 파일을 읽지 않게)
+      var acc = null;
+      try { acc = DriveApp.getFileById(slidesId).getSharingAccess(); } catch (e) {}
+      if (acc !== DriveApp.Access.ANYONE && acc !== DriveApp.Access.ANYONE_WITH_LINK)
+        throw new Error('구글 슬라이드를 열 수 없어요. 공유를 "링크가 있는 모든 사용자 - 뷰어"로 바꾼 뒤 다시 올려 주세요');
+    }
     try { pres = Slides.Presentations.get(slidesId, { fields: 'slides.objectId' }); }
     catch (e) {
       if (blob) throw e;
