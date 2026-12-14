@@ -42,7 +42,24 @@ function props_() { return PropertiesService.getScriptProperties(); }
 function playerBase_() { return prop_('PLAYER_BASE', APP.PLAYER_BASE); }
 function prop_(k, def) { var v = props_().getProperty(k); return v == null || v === '' ? def : v; }
 
+/* 이름이 _ 로 끝나지 않는 함수는 콘솔 페이지에서 누구나 부를 수 있다(google.script.run).
+   자동 작업·설치 함수는 '진짜 트리거 실행'이거나 '편집기에서 소유자가 실행'할 때만 돈다 */
+function fromTrigger_(e) {
+  if (!e || !e.triggerUid) return false;
+  var id = String(e.triggerUid);
+  return ScriptApp.getProjectTriggers().some(function (t) { return t.getUniqueId() === id; });
+}
+function ownerRun_() {
+  try { var a = Session.getActiveUser().getEmail(); return !!a && a === Session.getEffectiveUser().getEmail(); } catch (err) { return false; }
+}
+function internalOnly_(e, name) {
+  if (fromTrigger_(e) || ownerRun_()) return;
+  log_('보안', '', name + ' 외부 호출 차단', '', '', '차단');
+  throw new Error(name + '은(는) 자동 작업이나 편집기에서만 실행할 수 있습니다');
+}
+
 function setup() {
+  internalOnly_(null, 'setup');
   var p = props_();
   // FOLDER_ID(스크립트 속성): 포스터를 둘 Drive 폴더. 관리 시트는 접속코드가 들어 있어 공유 폴더가 아닌 내 드라이브 첫 화면에 비공개로 둔다.
   var folder = p.getProperty('FOLDER_ID') ? DriveApp.getFolderById(p.getProperty('FOLDER_ID')) : DriveApp.getRootFolder();
@@ -55,7 +72,7 @@ function setup() {
   Object.keys(APP.TABS).forEach(function (k) {
     var name = APP.TAB_NAMES[k], sh = ss.getSheetByName(name) || ss.insertSheet(name);
     var head = APP.TABS[k];
-    sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#e8eef7');
+    cols_(sh, head.length).getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#e8eef7');
     sh.setFrozenRows(1);
   });
   var first = ss.getSheetByName('시트1') || ss.getSheetByName('Sheet1');
@@ -74,8 +91,7 @@ function setup() {
   seed_(ss);
   installTriggers_();
   Logger.log('시트: ' + ss.getUrl());
-  Logger.log('관리자 접속코드: ' + p.getProperty('ADMIN_CODE'));
-  Logger.log('수집기 토큰(collector/config.json 에 넣기): ' + p.getProperty('COLLECT_TOKEN'));
+  Logger.log('관리자 접속코드·수집기 토큰: 설정됨 (값은 프로젝트 설정 → 스크립트 속성의 ADMIN_CODE, COLLECT_TOKEN 에서 확인)');
   Logger.log('Gemini 키: ' + (p.getProperty('GEMINI_API_KEY') ? '입력됨' : '아직 없음 → 스크립트 속성에 GEMINI_API_KEY 입력'));
 }
 
@@ -296,6 +312,19 @@ function programFor_(code) {
 }
 function hm_(v) { if (v instanceof Date) return Utilities.formatDate(v, 'Asia/Seoul', 'HH:mm'); var m = String(v || '').match(/(\d{1,2}):(\d{2})/); return m ? ('0' + m[1]).slice(-2) + ':' + m[2] : ''; }
 
+/* 송출할 TV 정하기: 관리자는 그대로. 부서는 우리 부서 TV·공용 TV만, '전체'는 그 TV들로 바꾼다 */
+function tvTarget_(u, tvs) {
+  var l = tvList_(tvs).filter(function (x) { return x !== '없음'; });
+  if (u.role === 'admin') return l.join(',') || (tvList_(tvs).length ? '없음' : '전체');
+  var mine = tvsFor_(u).map(function (t) { return String(t.code).toUpperCase(); });
+  if (!l.length && tvList_(tvs).length) return '없음';
+  if (!l.length || l.indexOf('전체') >= 0) {
+    if (!mine.length) throw new Error('송출할 수 있는 TV가 없습니다. 관리자에게 TV 등록을 요청해 주세요');
+    return mine.join(',');
+  }
+  l.forEach(function (x) { if (mine.indexOf(x) < 0) throw new Error(x + ' TV에는 송출할 수 없어요 (우리 부서 TV와 공용 TV만 가능)'); });
+  return l.join(',');
+}
 function tvList_(list) { return String(list || '').toUpperCase().split(/[,\s]+/).filter(String); }
 function tvMatch_(list, code) {
   var l = tvList_(list);
@@ -406,7 +435,8 @@ function untrashFiles_(c) {
 /* ================= 정기 작업 ================= */
 
 /* 매일 0시: 기간 끝난 송출을 내린다 */
-function dailyCleanup() {
+function dailyCleanup(e) {
+  internalOnly_(e, 'dailyCleanup');
   var d = today_(), n = 0;
   readAll_('content').forEach(function (c) {
     if (c['상태'] === APP.STATUS.LIVE && c['송출종료'] && c['송출종료'] < d) {
@@ -418,7 +448,8 @@ function dailyCleanup() {
 }
 
 /* 30분마다: 근무시간(평일 8–19시)에 신호가 끊긴 TV를 알린다 */
-function checkTvs() {
+function checkTvs(e) {
+  internalOnly_(e, 'checkTvs');
   var now = new Date(), h = +Utilities.formatDate(now, 'Asia/Seoul', 'H'), dow = +Utilities.formatDate(now, 'Asia/Seoul', 'u');
   if (dow > 5 || h < 8 || h >= 19) return;
   var off = [];
@@ -590,7 +621,7 @@ function apiApproveMany_(code, ids, tvs) {
     var c = null; all.forEach(function (x) { if (x.ID === id) c = x; });
     if (!c || !visible_(u, c) || c['상태'] !== APP.STATUS.WAIT) return;
     update_('content', c._row, { '상태': APP.STATUS.LIVE, '승인시각': now_(), '처리자': u.name,
-                                 '송출시작': c['송출시작'] || today_(), 'TV': tvs || c['TV'] || u.defaultTv || '전체' });
+                                 '송출시작': c['송출시작'] || today_(), 'TV': tvTarget_(u, tvs || c['TV'] || u.defaultTv || '전체') });
     n++;
   });
   log_('일괄 승인', '', u.name + ' ' + n + '건 한꺼번에 승인' + (tvs ? ' → ' + tvs : ''), '', '', '송출');
@@ -618,7 +649,7 @@ function apiLiveMany_(code, ids, op) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(op.end)) throw new Error('종료일을 골라 주세요');
     if (op.end < today_()) throw new Error('종료일은 오늘 이후로 골라 주세요');
     upd = { '송출종료': op.end, '처리자': u.name }; what = '종료일 ' + op.end + '로 변경';
-  } else if (op.tv) { upd = { 'TV': String(op.tv), '처리자': u.name }; what = op.tv + ' TV로 송출'; }
+  } else if (op.tv) { upd = { 'TV': tvTarget_(u, op.tv), '처리자': u.name }; what = upd['TV'] + ' TV로 송출'; }
   else throw new Error('무엇을 할지 골라 주세요');
   (ids || []).forEach(function (id) {
     var c = null; all.forEach(function (x) { if (x.ID === id) c = x; });
@@ -753,6 +784,7 @@ function apiApprove_(code, id, fields) {
   if (fields && (fields.qr != null || fields.style)) contentHead_();
   var u = auth_(code), c = findContent_(id);
   if (!c || !visible_(u, c)) throw new Error('콘텐츠를 찾을 수 없습니다');
+  if (c['상태'] === APP.STATUS.SKIP) throw new Error('AI가 제외한 글은 먼저 [되살리기]로 승인대기에 옮긴 뒤 승인해 주세요');
   var upd = fieldsToRow_(fields || {});
   var edited = Object.keys(upd).filter(function (k) { return String(upd[k]) !== String(c[k]); }).length;
   if (c['상태'] !== APP.STATUS.WAIT && c['상태'] !== APP.STATUS.LIVE) untrashFiles_(c);      // 중지·반려했던 글이면 파일을 휴지통에서 꺼낸다
@@ -761,7 +793,7 @@ function apiApprove_(code, id, fields) {
   upd['처리자'] = u.name;
   upd['수정횟수'] = (+c['수정횟수'] || 0) + (edited ? 1 : 0);
   if (!upd['송출시작'] && !c['송출시작']) upd['송출시작'] = today_();
-  if (!(upd['TV'] || c['TV'])) upd['TV'] = u.defaultTv || '전체';
+  upd['TV'] = tvTarget_(u, upd['TV'] || c['TV'] || u.defaultTv || '전체');
   update_('content', c._row, upd);
   log_('승인', id, u.name + ' 승인' + (edited ? ' (사람이 ' + edited + '개 항목 수정)' : ' (수정 없음)'), '', '', '송출');
   return apiState(code);
@@ -792,6 +824,7 @@ function apiRestore(code, id) { return locked_(function () { return apiRestore_(
 function apiRestore_(code, id) {
   var u = auth_(code), c = findContent_(id);
   if (!c || !visible_(u, c)) throw new Error('콘텐츠를 찾을 수 없습니다');
+  if (c['상태'] !== APP.STATUS.SKIP) throw new Error('AI가 제외한 글만 되살릴 수 있어요');
   untrashFiles_(c);
   update_('content', c._row, { '상태': APP.STATUS.WAIT });
   log_('되살림', id, u.name + '이(가) AI 제외 판단을 뒤집음', '', '', '승인대기');

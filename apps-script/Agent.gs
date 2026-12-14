@@ -129,6 +129,7 @@ function geminiJson_(text, why) {
 
 /* 키 확인·사용 가능한 모델 이름 확인용 (편집기에서 실행) */
 function testGemini() {
+  internalOnly_(null, 'testGemini');
   var key = prop_('GEMINI_API_KEY');
   var res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100',
                               { headers: { 'x-goog-api-key': key }, muteHttpExceptions: true });
@@ -356,7 +357,8 @@ function URL_(rel, base) {          // Apps Script 에는 URL 클래스가 없�
 /* ================= 입력 경로 ② 메일 (+tv) ================= */
 
 /* 10분마다: 내 주소+tv 로 온 안 읽은 메일 → 초안. 보낸 사람이 부서 담당메일이면 그 부서로 */
-function checkMail() {
+function checkMail(e) {
+  internalOnly_(e, 'checkMail');
   var me = Session.getEffectiveUser().getEmail(), plus = me.replace('@', '+tv@');
   var threads = GmailApp.search('to:' + plus + ' is:unread newer_than:3d', 0, 10);
   if (!threads.length) return;
@@ -836,7 +838,8 @@ function apiStopWatch_(code, id) {
 
 /* 15분마다 트리거: 게시판마다 정한 요일·시각이 지났고 오늘 아직 안 봤으면 새 글 → 초안 → 승인 요청 메일
    (로그인 게시판은 사무실 PC 수집기 담당) */
-function watchBoards() {
+function watchBoards(e) {
+  internalOnly_(e, 'watchBoards');
   var now = new Date(), dow = +Utilities.formatDate(now, 'Asia/Seoul', 'u'), hm = Utilities.formatDate(now, 'Asia/Seoul', 'HH:mm');
   var today = today_(), due = readAll_('source').filter(function (s) {
     return s['방식'] === '공개' && s['상태'] === '사용' && isDue_(s, now);
