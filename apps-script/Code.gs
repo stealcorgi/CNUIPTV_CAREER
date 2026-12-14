@@ -441,13 +441,27 @@ function notifyAdmin_(subject, text) {
 /* ================= 콘솔 (google.script.run) ================= */
 
 /* 접속코드 → { role:'admin'|'dept', dept, name } */
+/* 접속코드 맞히기 막기: 틀린 코드가 10분 안에 20번 들어오면 10분 동안 모든 접속코드를 받지 않는다(맞는 코드도).
+   잠그는 동안에는 맞는지 틀리는지 알려 주지 않으므로 계속 시도해도 알아낼 수 없다. 잠기면 관리자에게 메일 */
+var AUTH_MAX_FAIL = 20, AUTH_WINDOW_SEC = 600, AUTH_LOCK_SEC = 600;
+function authFail_() {
+  var c = CacheService.getScriptCache(), n = (+c.get('auth_fail') || 0) + 1;
+  if (n < AUTH_MAX_FAIL) { c.put('auth_fail', String(n), AUTH_WINDOW_SEC); return; }
+  c.put('auth_fail', '0', AUTH_WINDOW_SEC);
+  c.put('auth_lock', '1', AUTH_LOCK_SEC);
+  log_('보안', '', '접속코드가 ' + n + '번 틀려 10분 동안 로그인을 막음', '', '', '알림');
+  try { notifyAdmin_('접속코드 연속 실패', '틀린 접속코드가 10분 안에 ' + n + '번 들어와 10분 동안 모든 로그인을 막았습니다.\n' +
+                     '직원이 코드를 잘못 넣은 것이 아니라면 TV관리에서 부서 접속코드를 새로 발급하는 것을 검토해 주세요.'); } catch (e) {}
+}
+
 function auth_(code) {
   code = String(code || '').trim().toUpperCase();
   if (!code) throw new Error('접속코드를 입력해 주세요');
+  if (CacheService.getScriptCache().get('auth_lock')) throw new Error('접속코드가 여러 번 틀려 잠시 로그인을 막았어요. 10분 뒤 다시 시도해 주세요');
   if (code === String(prop_('ADMIN_CODE', '')).toUpperCase()) return { role: 'admin', dept: '', name: '관리자', defaultTemplate: okTpl_(prop_('ADMIN_TEMPLATE', APP.DEFAULT_TEMPLATE)) };
   var hit = null;
   readAll_('dept').forEach(function (d) { if (String(d['접속코드']).toUpperCase() === code) hit = d; });
-  if (!hit) throw new Error('접속코드가 맞지 않습니다');
+  if (!hit) { authFail_(); throw new Error('접속코드가 맞지 않습니다'); }
   return { role: 'dept', dept: hit['부서'], name: hit['부서'], defaultTv: hit['기본TV'], defaultTemplate: okTpl_(hit['기본템플릿']) };
 }
 
