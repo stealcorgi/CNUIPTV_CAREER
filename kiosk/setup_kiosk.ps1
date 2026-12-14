@@ -34,6 +34,8 @@ $Startup  = [Environment]::GetFolderPath("Startup")
 $Desktop  = [Environment]::GetFolderPath("Desktop")
 if (-not $Startup) { $Startup = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Startup" }
 if (-not $Desktop) { $Desktop = Join-Path $env:USERPROFILE "Desktop" }
+# 시작프로그램 폴더가 아예 없는 PC가 있다(2026-12-14 실제로 겪음): 없으면 만든다
+New-Item -ItemType Directory -Force -Path $Startup, $Desktop -ErrorAction SilentlyContinue | Out-Null
 $AutoLnk  = Join-Path $Startup "CNU IPTV 도우미.lnk"
 $StartLnk = Join-Path $Desktop "CNU IPTV 도우미 시작.lnk"
 $StopLnk  = Join-Path $Desktop "CNU IPTV 도우미 중지.lnk"
@@ -144,6 +146,19 @@ if (-not $Browser) {
   exit 1
 }
 $IsEdge = $Browser -like "*msedge.exe"
+
+# ---- TV 코드가 관리 콘솔에 등록돼 있는지 먼저 확인 (안 돼 있으면 화면에 홍보물이 안 나온다) ----
+try {
+  $api = "https://script.google.com/macros/s/AKfycbyZdUjvdrX_js2EgvThemoi4jEVYVq8ZbFcoxUxRbHZwyQxYuKSJQTi3vzGMJWK4mYiRw/exec?action=playlist&tv=$Tv"
+  $chk = Invoke-RestMethod -Uri $api -TimeoutSec 30
+} catch { $chk = $null; Write-Host "TV 코드를 확인하지 못했습니다(인터넷 확인). 설치는 계속합니다." -ForegroundColor Yellow }
+if ($chk -and $chk.error) {
+  Write-Host ""
+  Write-Host "TV 코드 '$Tv' 가 관리 콘솔에 등록돼 있지 않습니다." -ForegroundColor Red
+  Write-Host "  관리 콘솔 (4) TV관리 → '+ 우리 TV 추가' 에서 $Tv 를 먼저 추가한 뒤 다시 실행하세요."
+  exit 1
+}
+if ($chk -and $chk.tv) { Write-Host "TV 코드 확인: $Tv ($($chk.tv.name))" -ForegroundColor Green }
 
 New-Item -ItemType Directory -Force -Path $Dir | Out-Null
 $BrowserData = Join-Path $Dir "browser"
