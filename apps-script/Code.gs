@@ -30,6 +30,7 @@ var APP = {
   // 기본 템플릿 = 부서가 준 디자인 11종 (그림은 GitHub Pages docs/templates/, 글자 자리는 AI가 읽어 slide.js 에 저장)
   BUILTIN_TEMPLATES: [['cnu_news', 'CNU NEWS'], ['cnu_notice', 'CNU NOTICE'], ['xmas1', '크리스마스 1'], ['xmas2', '크리스마스 2'], ['people1', '일러스트 1'], ['people2', '일러스트 2'], ['winter1', '겨울밤 1'], ['winter2', '겨울밤 2'], ['autumn1', '가을 1'], ['autumn2', '가을 2'], ['leaf1', '초록 잎 1'], ['leaf2', '초록 잎 2'], ['sea1', '여름바다 1'], ['sea2', '여름바다 2'], ['gold1', '골드 리본 1'], ['gold2', '골드 리본 2']],
   DEFAULT_TEMPLATE: 'cnu_notice',
+  PLAYER_BASE: 'https://stealcorgi.github.io/CNUIPTV_CAREER/',   // TV 플레이어 기본 주소 (스크립트 속성 PLAYER_BASE 로 바꿀 수 있다)
   AUTO_BY: '자동(게시판 승인)',
   STATUS: { WAIT: '승인대기', LIVE: '송출중', REJECT: '반려', END: '종료', SKIP: 'AI제외', STOP: '중지' },
   OFFLINE_MIN: 15
@@ -38,6 +39,7 @@ var APP = {
 /* ================= 설정 ================= */
 
 function props_() { return PropertiesService.getScriptProperties(); }
+function playerBase_() { return prop_('PLAYER_BASE', APP.PLAYER_BASE); }
 function prop_(k, def) { var v = props_().getProperty(k); return v == null || v === '' ? def : v; }
 
 function setup() {
@@ -209,7 +211,7 @@ function doGet(e) {
   if (a === 'video') return json_(videoPart_(e.parameter.id, e.parameter.n));          // TV가 올린 영상을 나눠 받는다
   if (a === 'approve') return approvePage_(e.parameter.id);
   var t = HtmlService.createTemplateFromFile('Console');
-  t.playerBase = prop_('PLAYER_BASE', 'https://stealcorgi.github.io/CNUIPTV_CAREER/');
+  t.playerBase = playerBase_();
   return t.evaluate().setTitle(APP.NAME)
     .addMetaTag('viewport', 'width=device-width,initial-scale=1');   // 다른 사이트가 콘솔을 iframe 으로 띄우지 못한다(기본값)
 }
@@ -218,7 +220,8 @@ function doGet(e) {
 function doPost(e) {
   try {
     var body = JSON.parse(e.postData.contents);
-    if (body.token !== prop_('COLLECT_TOKEN')) return json_({ error: '토큰 불일치' });
+    var token = prop_('COLLECT_TOKEN');   // 토큰이 아직 없으면(setup 전) 아무 요청도 받지 않는다
+    if (!token || body.token !== token) return json_({ error: '토큰 불일치' });
     if (body.action === 'sources') return json_({ sources: loginSources_() });                      // 확인할 로그인 게시판 (토큰이 주소에 남지 않게 POST)
     if (body.action === 'status') { log_('수집기', '', body.message, '', '', body.ok ? '정상' : '알림');
       if (!body.ok) notifyAdmin_('포털 수집 알림', body.message); return json_({ ok: true }); }
@@ -467,7 +470,7 @@ function auth_(code) {
 
 function apiLogin(code) {
   var u = auth_(code);
-  return { user: u, tvs: tvsFor_(u), templates: templatesFor_(u), playerBase: prop_('PLAYER_BASE', 'https://stealcorgi.github.io/CNUIPTV_CAREER/') };
+  return { user: u, tvs: tvsFor_(u), templates: templatesFor_(u), playerBase: playerBase_() };
 }
 
 function tvsFor_(u) {
@@ -491,7 +494,8 @@ function templatesFor_(u) {
 }
 
 /* 템플릿 만들기: 배경 이미지(16:9 권장) + 글자색·강조색·배치 */
-function apiSaveTemplate(code, t) {
+function apiSaveTemplate(code, t) { return locked_(function () { return apiSaveTemplate_(code, t); }); }
+function apiSaveTemplate_(code, t) {
   var u = auth_(code);
   if (!t || !String(t.name || '').trim()) throw new Error('템플릿 이름을 입력해 주세요');
   var bg = t.bgId || '';
@@ -541,8 +545,10 @@ function apiDeleteTemplate_(code, id) {
 }
 
 /* 부서 기본 템플릿 바꾸기 */
-function apiSetDefaultTemplate(code, id) {
+function apiSetDefaultTemplate(code, id) { return locked_(function () { return apiSetDefaultTemplate_(code, id); }); }
+function apiSetDefaultTemplate_(code, id) {
   var u = auth_(code);
+  if (!templatesFor_(u).some(function (t) { return t.id === id; })) throw new Error('고를 수 없는 템플릿입니다');   // 없는 번호·다른 부서 템플릿은 저장하지 않는다
   if (u.role === 'admin') { PropertiesService.getScriptProperties().setProperty('ADMIN_TEMPLATE', id); return true; }
   readAll_('dept').forEach(function (d) { if (d['부서'] === u.dept) update_('dept', d._row, { '기본템플릿': id }); });
   return true;
@@ -805,7 +811,7 @@ function fieldsToRow_(f) {
 /* 승인 메일의 링크 → 확인 버튼이 있는 페이지 (메일 보안검사가 링크를 미리 열어도 자동 승인되지 않게) */
 function approvePage_(id) {
   var t = HtmlService.createTemplateFromFile('Console');
-  t.playerBase = prop_('PLAYER_BASE', 'https://stealcorgi.github.io/CNUIPTV_CAREER/');
+  t.playerBase = playerBase_();
   return t.evaluate().setTitle(APP.NAME + ' · 승인').addMetaTag('viewport', 'width=device-width,initial-scale=1');
 }
 
