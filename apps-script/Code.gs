@@ -676,6 +676,33 @@ function apiSaveTv_(code, t) {
   log_('TV 관리', '', u.name + (hit ? ' 수정: ' : ' 추가: ') + c, '', '', '완료');
   return tvsFor_(u);
 }
+/* TV 지우기: 관리자는 모든 TV, 부서는 자기 부서 TV만(공용 TV는 관리자만). 그 TV의 편성도 같이 지운다.
+   홍보물의 TV 칸에 남은 코드는 그대로 둔다(없는 TV는 재생목록을 받지 않으므로 영향 없음) */
+function apiDeleteTv(code, tv) { return locked_(function () { return apiDeleteTv_(code, tv); }); }
+function apiDeleteTv_(code, tv) {
+  var u = auth_(code), c = String(tv || '').trim().toUpperCase(), hit = null;
+  readAll_('tv').forEach(function (x) { if (String(x['코드']).toUpperCase() === c) hit = x; });
+  if (!hit) throw new Error('없는 TV 코드입니다');
+  if (u.role !== 'admin' && hit['부서'] !== u.dept) throw new Error('우리 부서 TV만 지울 수 있어요');
+  var sh = sheet_('program');
+  readAll_('program').filter(function (r) { return String(r['TV']).toUpperCase() === c; })
+    .map(function (r) { return r._row; }).sort(function (a, b) { return b - a; }).forEach(function (row) { sh.deleteRow(row); });
+  sheet_('tv').deleteRow(hit._row);
+  log_('TV 관리', '', u.name + ' 삭제: ' + c + ' (' + hit['이름'] + ')', '', '', '완료');
+  return tvsFor_(u);
+}
+/* 부서 지우기(관리자): 부서 줄이 없어지면 그 접속코드로는 더 들어올 수 없다.
+   그 부서의 홍보물·TV·템플릿은 기록으로 남겨 둔다(관리자 화면에서 계속 보이고 고칠 수 있음) */
+function apiDeleteDept(code, dept) { return locked_(function () { return apiDeleteDept_(code, dept); }); }
+function apiDeleteDept_(code, dept) {
+  var u = auth_(code);
+  if (u.role !== 'admin') throw new Error('관리자만 부서를 지울 수 있습니다');
+  var hit = null; readAll_('dept').forEach(function (x) { if (x['부서'] === dept) hit = x; });
+  if (!hit) throw new Error('없는 부서입니다');
+  sheet_('dept').deleteRow(hit._row);
+  log_('부서 관리', '', '삭제: ' + dept + ' (접속코드 사용 중지)', '', '', '완료');
+  return apiAdmin(code);
+}
 
 /* 승인(수정 포함): fields 가 있으면 고친 내용으로 저장 */
 function apiApprove(code, id, fields) { return locked_(function () { return apiApprove_(code, id, fields); }); }

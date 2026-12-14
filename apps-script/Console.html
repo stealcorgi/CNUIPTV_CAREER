@@ -962,7 +962,8 @@ function draw(s) {
     var on = t.state === '켜짐';
     return '<span class="chip ' + (on ? 'on' : t.state === '꺼짐' ? 'off' : '') + '">' + esc(t.name) + ' · ' + esc(t.state) +
       (t.lastSeen ? ' (' + esc(String(t.lastSeen).slice(5, 16)) + ')' : '') + '</span> ' +
-      '<a class="meta" href="' + BASE + '?tv=' + encodeURIComponent(t.code) + '" target="_blank">화면 보기</a> ';
+      '<a class="meta" href="' + BASE + '?tv=' + encodeURIComponent(t.code) + '" target="_blank">화면 보기</a> ' +
+      (USER.role === 'admin' || t.dept === USER.dept ? '<button class="danger" style="padding:2px 8px;font-size:12px;margin-right:12px" onclick="delTv(\'' + esc(t.code) + '\')">삭제</button> ' : '');
   }).join('');
 
   var ll = $('liveList'); ll.innerHTML = '';
@@ -1098,13 +1099,23 @@ $('tvAdd').onclick = function () {
 function drawAdmin(a) {
   $('deptList').innerHTML = '<table><tr><th>부서</th><th>접속코드</th><th>알림 메일</th><th>기본 TV</th><th></th></tr>' + a.depts.map(function (d) {
     return '<tr><td><b>' + esc(d.dept) + '</b></td><td style="font-family:monospace;font-size:16px">' + esc(d.code) + '</td><td>' + esc(d.mail) + '</td><td>' + esc(d.tv) + '</td>' +
-      '<td><button style="padding:4px 10px;font-size:12px" onclick="newCode(\'' + esc(d.dept) + '\')">코드 바꾸기</button></td></tr>';
+      '<td><button style="padding:4px 10px;font-size:12px" onclick="newCode(\'' + esc(d.dept) + '\')">코드 바꾸기</button> ' +
+      '<button class="danger" style="padding:4px 10px;font-size:12px" onclick="delDept(\'' + esc(d.dept) + '\')">삭제</button></td></tr>';
   }).join('') + '</table>';
 }
 function newCode(dept) {
   var c = prompt(dept + ' 접속코드를 바꿉니다. 지금 코드는 더 이상 쓸 수 없게 됩니다.\n\n새 코드(영문·숫자 6~12자)를 넣어 주세요. 비워 두면 자동으로 만들어요.', '');
   if (c === null) return;
   call('apiSaveDept', CODE, { dept: dept, code: c.trim(), newCode: true }).then(function (a) { drawAdmin(a); toast('접속코드를 바꿨어요'); }).catch(err);
+}
+function delDept(dept) {
+  if (!confirm(dept + ' 부서를 지울까요?\n\n이 부서의 접속코드로는 더 이상 들어올 수 없어요. 이 부서가 만든 홍보물·TV·템플릿은 기록으로 남습니다.')) return;
+  call('apiDeleteDept', CODE, dept).then(function (a) { drawAdmin(a); toast(dept + ' 부서를 지웠어요'); }).catch(err);
+}
+function delTv(tv) {
+  var t = TVS.filter(function (x) { return x.code === tv; })[0];
+  if (!confirm((t ? t.name + ' (' + tv + ')' : tv) + ' TV를 지울까요?\n\n이 TV의 편성도 같이 지워지고, 이 코드로 켜 둔 화면에는 더 이상 홍보물이 나오지 않아요.')) return;
+  call('apiDeleteTv', CODE, tv).then(function (list) { TVS = list; toast(tv + ' TV를 지웠어요'); return refresh(); }).catch(err);
 }
 $('dAdd').onclick = function () {
   var d = { dept: $('dName').value.trim(), mail: $('dMail').value.trim(), tv: $('dTv').value.trim().toUpperCase(), code: $('dCode').value.trim() };
