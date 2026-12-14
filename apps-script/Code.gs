@@ -157,7 +157,9 @@ function wrote_(k) { if (!LOCKED_ && /^(content|source|template|program)$/.test(
    '26년 처럼 ' 로 시작하는 제목도 그대로 남긴다. '08:30 은 편성 시각을 글자로 넣는 표기라 그대로 둔다 */
 function cell_(v) {
   if (v == null) return '';
-  return typeof v === 'string' && /^(?:\s*[=+\-@]|'(?!\d{1,2}:\d{2}$))/.test(v) ? "'" + v : v;
+  if (typeof v !== 'string') return v;
+  // 수식처럼 보이는 글, 시트가 숫자로 바꿔 버리는 코드('01' → 1, '2345E6' → 2345000000)는 글자로 저장
+  return /^(?:\s*[=+\-@]|'(?!\d{1,2}:\d{2}$))/.test(v) || /^\s*(?:0\d+|\d*\.?\d+[eE][+-]?\d+)\s*$/.test(v) ? "'" + v : v;
 }
 
 /* 머리줄에 새 열을 더했을 때 시트 폭이 모자라면 늘린다 */
@@ -380,7 +382,7 @@ function parseJson_(v) { try { return v ? JSON.parse(v) : null; } catch (e) { re
 function toSlide_(c, tmap) {
   var tp = String(c['템플릿'] || '').trim();
   return {
-    template: tmap && tmap[tp] ? tmap[tp] : (tp || APP.DEFAULT_TEMPLATE),
+    template: tmap && tmap[tp] ? tmap[tp] : (tmap && tp && !APP.BUILTIN_TEMPLATES.some(function (b) { return b[0] === tp; }) ? APP.DEFAULT_TEMPLATE : okTpl_(tp)),   // 지워진 템플릿은 기본으로
     kind: c['형식'] || '포스터', media: parseJson_(c['미디어']) || null,
     id: c.ID, badge: c['분류'], dept: c['부서'], title: c['제목'],
     lines: [c['핵심1'], c['핵심2']].concat(String(c['핵심3'] || '').split('\n')).filter(String).slice(0, 6),   // 4~6줄은 핵심3 칸에 줄바꿈으로
@@ -452,18 +454,19 @@ function checkTvs(e) {
   internalOnly_(e, 'checkTvs');
   var now = new Date(), h = +Utilities.formatDate(now, 'Asia/Seoul', 'H'), dow = +Utilities.formatDate(now, 'Asia/Seoul', 'u');
   if (dow > 5 || h < 8 || h >= 19) return;
-  var off = [];
+  var off = [], rows = [];
   readAll_('tv').forEach(function (t) {
     if (t['코드'] === 'DEMO' || !t['마지막신호']) return;
     var last = new Date(String(t['마지막신호']).replace(' ', 'T') + '+09:00');
     if ((now - last) / 60000 > APP.OFFLINE_MIN) {
       if (t['상태'] !== '꺼짐') update_('tv', t._row, { '상태': '꺼짐' });
-      if (!t['알림보냄']) { off.push(t['이름'] + ' (' + t['코드'] + ', 마지막 신호 ' + t['마지막신호'] + ')'); update_('tv', t._row, { '알림보냄': now_() }); }
+      if (!t['알림보냄']) { off.push(t['이름'] + ' (' + t['코드'] + ', 마지막 신호 ' + t['마지막신호'] + ')'); rows.push(t._row); }
     }
   });
   if (off.length) {
     notifyAdmin_('TV 화면 꺼짐 ' + off.length + '대', '아래 TV에서 신호가 ' + APP.OFFLINE_MIN + '분 넘게 없습니다.\n\n- ' + off.join('\n- ') +
                  '\n\n미니PC 전원·인터넷을 확인해 주세요.');
+    rows.forEach(function (r) { update_('tv', r, { '알림보냄': now_() }); });     // 메일을 보낸 뒤에 표시(실패하면 다음 점검 때 다시)
     log_('TV점검', '', '꺼짐: ' + off.join(', '), '', '', '알림');
   }
 }
@@ -484,8 +487,11 @@ function authFail_() {
   c.put('auth_fail', '0', AUTH_WINDOW_SEC);
   c.put('auth_lock', '1', AUTH_LOCK_SEC);
   log_('보안', '', '접속코드가 ' + n + '번 틀려 10분 동안 로그인을 막음', '', '', '알림');
+  var p = PropertiesService.getScriptProperties();                 // 알림 메일은 하루 한 번만 (계속 공격받아도 메일 한도를 넘기지 않게)
+  if (p.getProperty('AUTH_MAIL_DAY') === today_()) return;
+  p.setProperty('AUTH_MAIL_DAY', today_());
   try { notifyAdmin_('접속코드 연속 실패', '틀린 접속코드가 10분 안에 ' + n + '번 들어와 10분 동안 모든 로그인을 막았습니다.\n' +
-                     '직원이 코드를 잘못 넣은 것이 아니라면 TV관리에서 부서 접속코드를 새로 발급하는 것을 검토해 주세요.'); } catch (e) {}
+                     '직원이 코드를 잘못 넣은 것이 아니라면 TV관리에서 부서 접속코드를 새로 발급하는 것을 검토해 주세요.\n(오늘 다시 잠겨도 메일은 더 보내지 않고 활동 기록에만 남깁니다)'); } catch (e) {}
 }
 
 function auth_(code) {
@@ -524,6 +530,17 @@ function templatesFor_(u) {
   return list;
 }
 
+/* 파일 앞부분(매직 넘버)으로 그림 종류 확인. 그림이 아니면 '' */
+function imageType_(b) {
+  var h = function (i) { return (b[i] + 256) % 256; };
+  if (!b || b.length < 12) return '';
+  if (h(0) === 0xFF && h(1) === 0xD8 && h(2) === 0xFF) return 'image/jpeg';
+  if (h(0) === 0x89 && h(1) === 0x50 && h(2) === 0x4E && h(3) === 0x47) return 'image/png';
+  if (h(0) === 0x47 && h(1) === 0x49 && h(2) === 0x46) return 'image/gif';
+  if (h(0) === 0x52 && h(1) === 0x49 && h(2) === 0x46 && h(3) === 0x46 && h(8) === 0x57 && h(9) === 0x45 && h(10) === 0x42 && h(11) === 0x50) return 'image/webp';
+  return '';
+}
+
 /* 템플릿 만들기: 배경 이미지(16:9 권장) + 글자색·강조색·배치 */
 function apiSaveTemplate(code, t) { return locked_(function () { return apiSaveTemplate_(code, t); }); }
 function apiSaveTemplate_(code, t) {
@@ -531,8 +548,10 @@ function apiSaveTemplate_(code, t) {
   if (!t || !String(t.name || '').trim()) throw new Error('템플릿 이름을 입력해 주세요');
   var bg = t.bgId || '';
   if (!bg && t.file && t.file.data) {
-    var blob = Utilities.newBlob(Utilities.base64Decode(t.file.data), t.file.mime, t.file.name);
-    if (!/^image\//.test(blob.getContentType())) throw new Error('배경은 그림 파일(JPG·PNG)만 됩니다');
+    var bytes = Utilities.base64Decode(t.file.data), mime = imageType_(bytes);      // 보낸 쪽 말(mime)이 아니라 파일 내용으로 확인
+    if (!mime) throw new Error('배경은 그림 파일(JPG·PNG·WEBP·GIF)만 됩니다');
+    if (bytes.length > 10 * 1024 * 1024) throw new Error('배경 그림은 10MB 이하로 올려 주세요');
+    var blob = Utilities.newBlob(bytes, mime, String(t.file.name || 'bg').slice(0, 60));
     bg = savePoster_(blob, '템플릿_' + t.name);
   }
   tplHead_();
@@ -742,8 +761,9 @@ function apiSaveTv(code, t) { return locked_(function () { return apiSaveTv_(cod
 function apiSaveTv_(code, t) {
   var u = auth_(code), c = String(t.code || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
   if (!c) throw new Error('TV 코드(영문·숫자)를 입력해 주세요');
-  var dept = u.role === 'admin' ? (t.dept || '공용') : u.dept, hit = null;
+  var hit = null;
   readAll_('tv').forEach(function (x) { if (String(x['코드']).toUpperCase() === c) hit = x; });
+  var dept = u.role !== 'admin' ? u.dept : (t.dept || (hit && hit['부서']) || '공용');     // 관리자가 부서를 비우고 고치면 원래 부서 유지
   if (hit && u.role !== 'admin' && hit['부서'] !== u.dept) throw new Error('다른 부서가 쓰는 TV 코드입니다');
   if (hit) update_('tv', hit._row, { '이름': t.name || hit['이름'], '위치': t.place || hit['위치'], '부서': dept });
   else append_('tv', { '코드': c, '이름': t.name || c, '위치': t.place || '', '부서': dept, '상태': '신호 없음' });
@@ -803,6 +823,7 @@ function apiReject(code, id, why) { return locked_(function () { return apiRejec
 function apiReject_(code, id, why) {
   var u = auth_(code), c = findContent_(id);
   if (!c || !visible_(u, c)) throw new Error('콘텐츠를 찾을 수 없습니다');
+  if (c['상태'] !== APP.STATUS.WAIT && c['상태'] !== APP.STATUS.SKIP) throw new Error('승인대기 중인 글만 반려할 수 있어요 (송출 중이면 [중지]를 눌러 주세요)');
   update_('content', c._row, { '상태': APP.STATUS.REJECT, '처리자': u.name, '승인시각': now_() });
   log_('반려', id, u.name + ' 반려: ' + (why || ''), '', '', '반려');
   sweepFiles_();
@@ -813,6 +834,7 @@ function apiStop(code, id) { return locked_(function () { return apiStop_(code, 
 function apiStop_(code, id) {
   var u = auth_(code), c = findContent_(id);
   if (!c || !visible_(u, c)) throw new Error('콘텐츠를 찾을 수 없습니다');
+  if (c['상태'] !== APP.STATUS.LIVE) throw new Error('송출 중인 글만 중지할 수 있어요');
   update_('content', c._row, { '상태': APP.STATUS.STOP, '처리자': u.name });
   log_('중지', id, u.name + ' 송출 중지', '', '', '중지');
   sweepFiles_();
