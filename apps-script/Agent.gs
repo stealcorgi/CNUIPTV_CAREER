@@ -278,7 +278,7 @@ function apiUpload(code, payload) {
   var files = (payload.files || []).map(function (f) {
     return Utilities.newBlob(Utilities.base64Decode(f.data), f.mime, f.name);
   });
-  var input = { source: '콘솔 올리기', dept: u.dept || '진로취업', by: u.name, files: files,
+  var input = { source: '콘솔 올리기', dept: u.dept || adminDept_(), by: u.name, files: files,
                 body: payload.text || '', url: payload.url || '', tvs: u.defaultTv || '', template: payload.template ? okTpl_(payload.template) : u.defaultTemplate || '',
                 request: payload.request || '' };
   if (payload.url && !files.length && isLoginUrl_(payload.url)) return queueLoginUrl_(u, payload.url, payload.text || payload.request, input.template);
@@ -390,9 +390,9 @@ function ingestBatch_(items) {
       var files = (it.images || []).map(function (im, i) {
         return Utilities.newBlob(Utilities.base64Decode(im.data), im.mime || 'image/jpeg', 'poster' + i);
       });
-      var d = depts[it.dept || '진로취업'] || {}, sr = srcs[(it.dept || '진로취업') + '|' + (it.board || '')] || {};
-      var one = once[it.url] || once[(it.dept || '진로취업') + '|' + (it.board || '')];
-      var card = analyze_({ source: '포털 ' + (it.board || ''), board: it.board, dept: it.dept || '진로취업', key: key,
+      var d = depts[it.dept || adminDept_()] || {}, sr = srcs[(it.dept || adminDept_()) + '|' + (it.board || '')] || {};
+      var one = once[it.url] || once[(it.dept || adminDept_()) + '|' + (it.board || '')];
+      var card = analyze_({ source: '포털 ' + (it.board || ''), board: it.board, dept: it.dept || adminDept_(), key: key,
                             sourceId: sr.ID || '', auto: sr['자동송출'] === 'Y', url: it.url, title: it.title, body: (it.posted ? '[게시일] ' + it.posted + '\n' : '') + (it.body || ''),
                             files: files, tvs: it.tvs || d['기본TV'] || '', template: srcTpl_(sr.ID ? sr : one, d), openOnly: !!it.open });
       made.push(card);
@@ -562,6 +562,13 @@ var LIST_SCHEMA = {
   required: ['posts']
 };
 
+/* 관리자가 올린 홍보물·게시판이 들어갈 부서: 부서 목록의 첫 부서(시연용 제외). 부서 이름을 바꾸거나 지웠다 다시 만들어도 따라간다 */
+var ADMIN_DEPT_ = null;
+function adminDept_() {
+  if (ADMIN_DEPT_) return ADMIN_DEPT_;
+  var d = readAll_('dept').filter(function (x) { return x['부서'] && x['부서'] !== '시연용'; })[0];
+  return (ADMIN_DEPT_ = d ? d['부서'] : '진로취업');
+}
 /* 학교 사이트(jnu.ac.kr 전부)는 학교 밖 Google 서버에서 접속이 막혀 있다(2026-12-14 확인: 50초 뒤 '사용할 수 없는 주소').
    포털처럼 로그인이 필요한 곳도 있으므로, 학교 사이트는 모두 사무실 PC 수집기가 읽는다 */
 function isLoginUrl_(url) { return /^https?:\/\/([^\/?#]*\.)?jnu\.ac\.kr([\/:?#]|$)/i.test(String(url || '').trim()); }
@@ -613,7 +620,7 @@ function pickPosts_(url, rows) {
 /* ---------- 로그인 게시판: 사무실 PC 수집기와 주고받기 ---------- */
 /* 올리기에서 로그인 주소를 받으면: 지우지 않고 '1회' 요청으로 남겨 두면 수집기가 10분 안에 읽어 승인대기로 올린다 */
 function queueLoginUrl_(u, url, text, tpl) {
-  var dept = u.dept || '진로취업', d = {};
+  var dept = u.dept || adminDept_(), d = {};
   readAll_('dept').forEach(function (x) { if (x['부서'] === dept) d = x; });
   var dup = null;
   readAll_('source').forEach(function (s) { if (s['주소'] === url && s['상태'] === '1회') dup = s; });
@@ -704,7 +711,7 @@ function apiWatch(code, url, name, tvs, opt) {
   var dup = null;
   readAll_('source').forEach(function (s) { if (s['주소'] === url && s['상태'] === '사용') dup = s; });
   if (dup) return { kind: 'exists', message: '이미 매일 확인하고 있는 게시판이에요 (' + dup['이름'] + '). 아래 목록에서 시각·기간을 바꿀 수 있어요.' };
-  var dept = u.dept || '진로취업', d = {};
+  var dept = u.dept || adminDept_(), d = {};
   readAll_('dept').forEach(function (x) { if (x['부서'] === dept) d = x; });
   tvs = tvs || u.defaultTv || d['기본TV'] || '';
   sourceHead_();
@@ -943,7 +950,7 @@ function addSlides_(u, blob, slidesId, text, request) {
   } finally { if (made) DriveApp.getFileById(made).setTrashed(true); }
   if (!ids.length) throw new Error('슬라이드를 읽지 못했어요');
   var first = DriveApp.getFileById(ids[0]).getBlob();
-  var card = analyze_({ source: '콘솔 올리기 (PPT ' + ids.length + '장)', dept: u.dept || '진로취업', by: u.name, files: [first], imageId: ids[0], request: request || '',
+  var card = analyze_({ source: '콘솔 올리기 (PPT ' + ids.length + '장)', dept: u.dept || adminDept_(), by: u.name, files: [first], imageId: ids[0], request: request || '',
                         body: (text || '') + '\n(PPT 슬라이드 ' + ids.length + '장 중 첫 장)', title: blob ? blob.getName().replace(/\.\w+$/, '') : '',
                         tvs: u.defaultTv || '', template: u.defaultTemplate || '' });
   var c = findContent_(card.id);
@@ -981,7 +988,7 @@ function addVideo_(u, media, url, text, request) {
                                                { muteHttpExceptions: true }).getContentText()).title || ''; } catch (e) {}
   }
   var id = 'C' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss') + randomCode_(3);
-  append_('content', { 'ID': id, '상태': APP.STATUS.WAIT, '출처': '콘솔 올리기 (영상)', '부서': u.dept || '진로취업', '원문주소': url,
+  append_('content', { 'ID': id, '상태': APP.STATUS.WAIT, '출처': '콘솔 올리기 (영상)', '부서': u.dept || adminDept_(), '원문주소': url,
                        '분류': '영상', '제목': (text && text.length < 40 ? text : '') || title || '홍보 영상', '송출시작': today_(),
                        '송출종료': addDays_(today_(), 14), 'TV': u.defaultTv || '', '표시초': 0, '적합': 'Y',
                        '판단이유': '영상은 사람이 올린 홍보물이라 AI 판단 없이 승인대기로', '확인필요': '송출 끝(14일로 임시)' + (req ? ', 추가 요청: ' + req.slice(0, 200) : ''),
