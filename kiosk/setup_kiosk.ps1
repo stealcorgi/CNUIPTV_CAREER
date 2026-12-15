@@ -91,7 +91,7 @@ function Pause-Ux {
   return @{ moved = ($moved -join ", "); shut = $shut }
 }
 function Resume-Ux {
-  schtasks /delete /f /tn $ShutTask 2>$null | Out-Null
+  cmd /c "schtasks /delete /f /tn `"$ShutTask`" >nul 2>&1"      # 작업이 없어도 멈추지 않게 (예전에는 여기서 멈춰 복구가 안 됐음)
   $back = @()
   if (Test-Path $Backup) {
     Get-ChildItem -Path $Backup -Filter "*.lnk" | ForEach-Object {
