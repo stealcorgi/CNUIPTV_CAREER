@@ -659,10 +659,12 @@ function apiRejectMany_(code, ids) {
   return apiState(code);
 }
 
-/* 송출 중인 것 한꺼번에: op = { tv:'TV1,TV2' } TV 바꿔 송출 | { end:'yyyy-MM-dd' } 종료일 변경 | { stop:true } 송출 중지 */
+/* 송출 중인 것 한꺼번에: op = { tv:'TV1,TV2' } TV 바꿔 송출 | { end:'yyyy-MM-dd' } 종료일 변경 | { stop:true } 모든 TV에서 송출 중지
+   | { off:'TV1' } 그 TV에서만 내리기 (남는 TV가 없으면 송출 중지) */
 function apiLiveMany(code, ids, op) { return locked_(function () { return apiLiveMany_(code, ids, op || {}); }); }
 function apiLiveMany_(code, ids, op) {
   var u = auth_(code), all = readAll_('content'), n = 0, upd, what;
+  if (op.off) return offTv_(code, u, all, ids, String(op.off).toUpperCase());
   if (op.stop) { upd = { '상태': APP.STATUS.STOP, '처리자': u.name }; what = '송출 중지'; }
   else if (op.end) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(op.end)) throw new Error('종료일을 골라 주세요');
@@ -681,6 +683,22 @@ function apiLiveMany_(code, ids, op) {
 }
 
 /* ---------- TV 편성 (TV별로 무엇을, 어떤 순서·시간으로) ---------- */
+function offTv_(code, u, all, ids, tv) {
+  canTv_(u, tv);
+  var allTvs = readAll_('tv').map(function (t) { return String(t['코드']).toUpperCase(); }), n = 0, ended = 0;
+  (ids || []).forEach(function (id) {
+    var c = null; all.forEach(function (x) { if (x.ID === id) c = x; });
+    if (!c || !visible_(u, c) || c['상태'] !== APP.STATUS.LIVE) return;
+    var v = tvToggle_(c['TV'], tv, false, allTvs);
+    if (v === null) return;                                              // 원래 이 TV에 안 나오던 글
+    if (v === '없음') { update_('content', c._row, { '상태': APP.STATUS.STOP, '처리자': u.name }); ended++; }
+    else update_('content', c._row, { 'TV': v });                        // 처리자는 그대로: 자동 송출 글의 마감 표시 기준이라서
+    n++;
+  });
+  log_('일괄 처리', '', u.name + ' 송출 중 ' + n + '건 ' + tv + '에서만 내림' + (ended ? ' (남은 TV가 없는 ' + ended + '건은 송출 중지)' : ''), '', '', '중지');
+  if (ended) sweepFiles_();
+  return apiState(code);
+}
 function canTv_(u, code) {
   var ok = false;
   tvsFor_(u).forEach(function (t) { if (String(t.code).toUpperCase() === String(code).toUpperCase()) ok = true; });

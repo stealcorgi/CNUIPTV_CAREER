@@ -50,6 +50,9 @@
   .why { background:#f6f8fc; border-radius:10px; padding:10px 12px; font-size:14px; white-space:pre-wrap; margin-top:8px; color:#334155; }
   .tvs label { display:inline-flex; align-items:center; gap:6px; margin:4px 12px 4px 0; font-size:15px; }
   .mini { display:flex; gap:14px; align-items:flex-start; }
+  dialog.ask { border:0; border-radius:16px; padding:20px; width:min(92vw,440px); max-height:86vh; overflow:auto; box-shadow:0 12px 40px rgba(0,0,0,.3); }
+  dialog.ask::backdrop { background:rgba(0,0,0,.45); }
+  dialog.ask button { display:block; width:100%; margin-top:8px; padding:11px; text-align:left; }
   .mini .preview { width:240px; flex:none; }
   .mini .body { flex:1; min-width:0; }
   .mini h3 { margin:0 0 4px; font-size:17px; }
@@ -1051,8 +1054,7 @@ function draw(s) {
       busy(this, call('apiRunCommand', CODE, { name: 'extend_content', args: { content_id: c.id, end_date: d } })).then(function (s2) { draw(s2); toast('종료일을 바꿨어요'); }).catch(err);
     };
     bs[1].onclick = function () {
-      if (!confirm('「' + c.title + '」 송출을 중지할까요?')) return;
-      busy(this, call('apiStop', CODE, c.id)).then(function (s2) { draw(s2); toast('중지했어요. 2분 안에 TV에서 내려갑니다.'); }).catch(err);
+      askStop([c.id], '「' + c.title + '」', this);
     };
   });
   var lt = $('lbulkTv').value;
@@ -1073,7 +1075,38 @@ function liveMany(op, ask, done) {
 }
 $('lbulkTvOk').onclick = function () { var tv = $('lbulkTv').value; liveMany({ tv: tv }, tv + ' TV로 송출할까요?\n(지금 정해진 TV 대신 이 TV에 나옵니다)', tv + ' TV로 바꿨어요. 2분 안에 TV에 반영됩니다.'); };
 $('lbulkEndOk').onclick = function () { var d = $('lbulkEnd').value; if (!d) return toast('종료일을 골라 주세요'); liveMany({ end: d }, '종료일을 ' + d + '로 바꿀까요?', '종료일을 바꿨어요'); };
-$('lbulkStop').onclick = function () { liveMany({ stop: true }, '송출 중지할까요?', '중지했어요. 2분 안에 TV에서 내려갑니다.'); };
+$('lbulkStop').onclick = function () { var ids = lpicked(); if (ids.length) askStop(ids, '고른 ' + ids.length + '건', null); };
+
+/* 송출 중지: 여러 TV에 나가는 홍보물이면 한 TV에서만 내릴지, 모든 TV에서 끝낼지 고른다 */
+function onTvs(c) {                                                       // 지금 나가는 TV 코드 (서버 tvMatch_ 와 같은 규칙: '전체'에는 시연용이 빠진다)
+  var l = String(c.tvs || '').toUpperCase().split(/[,\s]+/).filter(String);
+  if (!l.length || l.indexOf('전체') >= 0) l = l.concat(TVS.map(function (t) { return String(t.code).toUpperCase(); }).filter(function (x) { return x !== 'DEMO'; }));
+  return l.filter(function (x, i) { return x !== '전체' && x !== '없음' && l.indexOf(x) === i; });
+}
+function askStop(ids, what, btn) {
+  var cnt = {}, codes = [];
+  STATE.live.forEach(function (c) { if (ids.indexOf(c.id) >= 0) onTvs(c).forEach(function (x) { if (!cnt[x]) { cnt[x] = 0; codes.push(x); } cnt[x]++; }); });
+  function nm(x) { var t = TVS.filter(function (t) { return String(t.code).toUpperCase() === x; })[0]; return t ? t.name + '(' + x + ')' : x; }
+  function run(op, done) {
+    busy(btn, call('apiLiveMany', CODE, ids, op)).then(function (s) { draw(s); $('lpickAll').checked = false; toast(done + ' 2분 안에 TV에 반영됩니다.'); }).catch(err).then(lpickCount);
+  }
+  if (codes.length < 2) {
+    if (confirm(what + ' 송출을 중지할까요?' + (codes.length ? '\n' + nm(codes[0]) + ' 화면에서 내려갑니다.' : ''))) run({ stop: true }, '중지했어요.');
+    return;
+  }
+  var mine = codes.filter(function (x) { return TVS.some(function (t) { return String(t.code).toUpperCase() === x; }); });
+  var d = document.createElement('dialog'); d.className = 'ask';
+  d.innerHTML = '<b>' + esc(what) + ', 어디에서 내릴까요?</b><p class="hint" style="margin:6px 0 12px">지금 TV ' + codes.length + '대에 나가고 있어요: ' + esc(codes.map(nm).join(', ')) + (ids.length > 1 ? '<br>고른 TV 한 곳에만 나가던 글은 송출이 끝나요.' : '') + '</p>' +
+    mine.map(function (x) { return '<button data-off="' + esc(x) + '">' + esc(nm(x)) + '에서만 내리기' + (ids.length > 1 ? ' <span class="hint">' + cnt[x] + '건</span>' : '') + '</button>'; }).join('') +
+    '<button class="danger" data-stop>모든 TV에서 내리고 송출 끝내기</button><button data-x>취소</button>';
+  document.body.appendChild(d);
+  function shut() { d.close(); d.remove(); }
+  d.addEventListener('close', function () { d.remove(); });
+  d.querySelectorAll('[data-off]').forEach(function (b) { b.onclick = function () { shut(); run({ off: b.dataset.off }, nm(b.dataset.off) + '에서만 내렸어요.'); }; });
+  d.querySelector('[data-stop]').onclick = function () { shut(); run({ stop: true }, '모든 TV에서 중지했어요.'); };
+  d.querySelector('[data-x]').onclick = shut;
+  d.showModal(); d.querySelector('[data-x]').focus();
+}
 
 /* ---------- ② 한꺼번에 승인·반려 ---------- */
 function picked() { return [].map.call(document.querySelectorAll('#waitList [data-pick]:checked'), function (i) { return i.dataset.pick; }); }
