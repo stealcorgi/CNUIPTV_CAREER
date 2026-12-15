@@ -426,17 +426,31 @@ function checkMail(e) {
 
 /* ================= 입력 경로 ③ 포털 수집기 ================= */
 
+/* 이미 만든 글 찾기: 원문키 → 그 글의 행들. 승인대기·송출중·AI제외·종료는 다시 만들지 않는다.
+   사람이 중지·반려한 글은, 그 뒤에 게시판을 새로 등록했을 때만 다시 만든다 (등록한 뒤 중지·반려한 글은 그대로 둔다) */
+function madePosts_() {
+  var m = {};
+  readAll_('content').forEach(function (c) { var k = c['원문키']; if (k) (m[k] = m[k] || []).push(c); });
+  return m;
+}
+function isMade_(m, key, regAt) {
+  return (m[key] || []).some(function (c) {
+    var off = c['상태'] === APP.STATUS.STOP || c['상태'] === APP.STATUS.REJECT;
+    return !(off && regAt && String(c['등록시각'] || '') < String(regAt));
+  });
+}
+
 function ingestBatch_(items) {
-  var seen = {}, made = [], skipped = 0, failed = [];
-  readAll_('content').forEach(function (c) { if (c['원문키']) seen[c['원문키']] = 1; });
+  var seen = {}, old = madePosts_(), made = [], skipped = 0, failed = [];
   var depts = {};
   readAll_('dept').forEach(function (d) { depts[d['부서']] = d; });
   var srcs = {}, once = {};                                    // 로그인 게시판: 수집기는 이름만 보내므로 부서+이름으로 찾는다
   readAll_('source').forEach(function (s) { if (s['방식'] === '로그인' && s['상태'] === '사용') srcs[s['부서'] + '|' + s['이름']] = s;
     else if (s['방식'] === '로그인' && s['상태'] === '1회') { once[s['부서'] + '|' + s['이름']] = s; once[s['주소']] = s; } });   // 건별 홍보로 맡긴 포털 글
   items.forEach(function (it) {
-    var key = it.key || it.url;
-    if (!key || seen[key]) { skipped++; return; }
+    var key = it.key || it.url, who = (it.dept || adminDept_()) + '|' + (it.board || '');
+    var src = srcs[who] || once[it.url] || once[who] || {};
+    if (!key || seen[key] || isMade_(old, key, src['등록시각'])) { skipped++; return; }
     seen[key] = 1;
     try {
       var files = (it.images || []).map(function (im, i) {
@@ -794,7 +808,12 @@ function apiWatch(code, url, name, tvs, opt) {
 
   var posts = listPosts_(url);
   if (!posts.length) throw new Error('이 주소에서 게시글 목록을 찾지 못했어요. 게시판 "목록" 페이지 주소인지 확인해 주세요.');
-  var since = addDays_(today_(), -o.span), inRange = posts.filter(function (p) { return p.date && p.date >= since; });
+  var since = addDays_(today_(), -o.span), old = madePosts_(), reg = now_(), dupN = 0;
+  var inRange = posts.filter(function (p) {
+    if (!p.date || p.date < since) return false;
+    if (isMade_(old, p.url, reg)) { dupN++; return false; }              // 지금 승인대기·송출중인 글이 두 번 나가지 않게
+    return true;
+  });
   var cards = [], t0 = Date.now();
   inRange.slice(0, 10).forEach(function (p) {
     if (Date.now() - t0 > 240000) return;          // Apps Script 6분 제한 안에서 끝내기
@@ -806,7 +825,7 @@ function apiWatch(code, url, name, tvs, opt) {
     } catch (e) { log_('게시판 등록', '', p.url + ' 오류: ' + e, '', '', '실패'); }
   });
   // 이번에 못 만든 기간 내 글(10건 초과)은 '본 글'로 치지 않아 다음 확인 때 이어서 만든다
-  var seen = posts.filter(function (p) { return !(p.date && p.date >= since) || cards.some(function (c) { return c.url === p.url; }); })
+  var seen = posts.filter(function (p) { return !(p.date && p.date >= since) || isMade_(old, p.url, reg) || cards.some(function (c) { return c.url === p.url; }); })
                   .map(function (p) { return p.url; });
   var waits = cards.filter(function (c) { return c.status === APP.STATUS.WAIT; }).length;
   append_('source', { 'ID': id, '부서': dept, '이름': name || '게시판', '주소': url, '방식': '공개', 'TV': tvs, '상태': '사용',
@@ -818,6 +837,7 @@ function apiWatch(code, url, name, tvs, opt) {
            message: '게시글 ' + posts.length + '개를 찾았어요. ' + (o.mode === 'open' ? '최근 60일 글 ' : '최근 ' + o.recent + '일 이내 글은 ') + inRange.length + '건이고, ' +
                     '그중 ' + waits + '건을 초안으로 만들었어요' + (cards.length > waits ? ' (' + (cards.length - waits) + '건은 마감이 지났거나' + (o.mode === 'open' ? ' 마감일을 못 찾았거나' : '') + ' TV에 맞지 않아 뺌)' : '') +
                     (inRange.length > cards.length ? '. 나머지 ' + (inRange.length - cards.length) + '건은 다음 확인 때 이어서 만들어요' : '') +
+                    (dupN ? '. 이미 만들어 둔 글 ' + dupN + '건은 건너뛰었어요' : '') +
                     '. 앞으로 ' + o.days + ' ' + o.time + '마다 새 글을 확인합니다.' };
 }
 
@@ -887,15 +907,14 @@ function watchBoards(e) {
     return s['방식'] === '공개' && s['상태'] === '사용' && isDue_(s, now);
   });
   if (!due.length) return;
-  var budget = 15, made = [], keys = {}, depts = {}, t0 = Date.now();
-  readAll_('content').forEach(function (c) { if (c['원문키']) keys[c['원문키']] = 1; });
+  var budget = 15, made = [], keys = {}, old = madePosts_(), depts = {}, t0 = Date.now();
   readAll_('dept').forEach(function (d) { depts[d['부서']] = d; });
   due.forEach(function (s) {
     if (Date.now() - t0 > 270000) return;          // 남은 게시판은 15분 뒤 다음 실행에서
     var o = watchOpt_({ time: s['확인시각'], days: s['요일'], recent: s['최근일수'] });
     var seen = parseSeen_(s['본글목록']);
     try {
-      var posts = listPosts_(s['주소']), fresh = posts.filter(function (p) { return seen.indexOf(p.url) < 0 && !keys[p.url]; });
+      var posts = listPosts_(s['주소']), fresh = posts.filter(function (p) { return seen.indexOf(p.url) < 0 && !keys[p.url] && !isMade_(old, p.url, s['등록시각']); });
       var since = addDays_(today, -o.span), n = 0, left = 0, bad = 0;
       fresh.forEach(function (p) {
         if (p.date && p.date < since) { seen.push(p.url); return; }        // 기간 밖 글은 홍보하지 않음
