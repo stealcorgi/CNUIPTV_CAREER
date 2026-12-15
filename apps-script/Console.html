@@ -3,8 +3,8 @@
 <head>
 <base target="_top">
 <meta charset="utf-8">
-<script src="<?= playerBase ?>qr.js?v=2026.12.15a"></script>
-<script src="<?= playerBase ?>slide.js?v=2026.12.15a"></script>
+<script src="<?= playerBase ?>qr.js?v=2026.12.15b"></script>
+<script src="<?= playerBase ?>slide.js?v=2026.12.15b"></script>
 <style>
   :root { --blue:#0f8c7e; --teal:#0f8c7e; --coral:#ef6464; --gold:#a8834f; --bg:#f3f5f7; --ink:#1f2933; --muted:#64748b; --line:#dfe5ef; --red:#c0392b; --green:#15803d; }
   * { box-sizing: border-box; }
@@ -345,6 +345,7 @@
       <span id="pickN" class="hint" style="margin:0">0건 선택</span>
       <select id="bulkTv"><option value="">각 초안에 정한 TV로</option></select>
       <button class="primary" id="bulkOk">선택 승인하고 송출</button><button class="danger" id="bulkNo">선택 반려</button></div>
+    <div id="tvGroup"></div>
     <div id="waitList"></div>
     <details class="card"><summary><b>AI가 TV에 맞지 않다고 거른 글</b> <span class="hint">(최근 7일, 잘못 걸렀으면 되살릴 수 있어요)</span></summary><div id="skipList"></div></details>
   </section>
@@ -433,7 +434,7 @@ function logout() {
   SESSION++;
   try { localStorage.removeItem('tvh-code'); } catch (e) {}
   CODE = ''; USER = STATE = FILE = PENDING = AUTO = TFILE = PROG = null; TVS = []; TEMPLATES = []; PROG_TV = '';
-  ['waitList', 'liveList', 'skipList', 'srcList', 'tvList', 'progTvs', 'progBody', 'draft', 'deptList', 'logList', 'fileName', 'rTpl', 'wTpl'].forEach(function (id) { $(id).innerHTML = ''; });
+  $('tvGroup')._key = ''; ['tvGroup', 'waitList', 'liveList', 'skipList', 'srcList', 'tvList', 'progTvs', 'progBody', 'draft', 'deptList', 'logList', 'fileName', 'rTpl', 'wTpl'].forEach(function (id) { $(id).innerHTML = ''; });
   ['steps', 'answer', 'aSteps', 'aAnswer', 'aBox', 'tAutoMsg'].forEach(function (id) { $(id).style.display = 'none'; });
   ['link', 'text', 'file', 'aLink', 'wName', 'aName', 'tAuto', 'tName', 'tFile', 'tvCode', 'tvName', 'tvPlace', 'dName', 'dMail', 'dTv', 'dCode', 'code'].forEach(function (id) { $(id).value = ''; });
   document.querySelectorAll('#app button').forEach(function (b) { b.disabled = false; });
@@ -952,6 +953,48 @@ function tuneSave() {
   p.catch(err).then(function () { btn.disabled = false; });
 }
 
+/* 게시판 글을 한 화면에 여러 건씩 내보낼 때: 승인은 글마다, TV 모습은 묶어서 미리 보여 준다 (묶는 방법은 docs/index.html 의 pushAll·group 과 같게) */
+function tvGroups(s) {
+  var by = {}, order = [], src = {};
+  (s.sources || []).forEach(function (x) { src[x.id] = x; });
+  function add(c, wait) {
+    if (!c.board || c.kind === '슬라이드' || c.kind === '영상') return;
+    var x = src[c.board] || {}, p = +x.per || (window.Slide ? Slide.perSlide(c.template) : 1); if (p === 'auto') p = 4;
+    if (!(p > 1)) return;
+    var k = [c.board, JSON.stringify(c.template || ''), String(c.tvs || USER.defaultTv || '')].join('|');
+    if (!by[k]) { by[k] = { name: x.name || c.source, per: p, list: [] }; order.push(k); }
+    by[k].list.push({ c: c, wait: wait });
+  }
+  s.wait.forEach(function (c) { add(c, true); });
+  s.live.forEach(function (c) { add(c, false); });                       // 이미 나가고 있는 같은 게시판 글과도 함께 묶인다
+  return order.map(function (k) {
+    var g = by[k], due = function (o) { return o.c.noDue ? '9' : o.c.end || '9'; }, pages = [];
+    g.list.sort(function (a, b) { var x = due(a), y = due(b); return x < y ? -1 : x > y ? 1 : 0; });
+    for (var i = 0; i < g.list.length; i += g.per) pages.push(g.list.slice(i, i + g.per));
+    g.waits = g.list.filter(function (o) { return o.wait; }).length;
+    g.pages = pages.filter(function (pg) { return pg.length > 1 && pg.some(function (o) { return o.wait; }); });
+    return g;
+  }).filter(function (g) { return g.pages.length; });
+}
+function drawGroups(s) {
+  var box = $('tvGroup'), gs = tvGroups(s), key = JSON.stringify(gs);
+  if (box._key === key) return;                                          // 1분 새로고침 때 바뀐 게 없으면 그대로 둔다
+  box._key = key; box.innerHTML = '';
+  gs.forEach(function (g) {
+    var el = document.createElement('div'); el.className = 'card';
+    el.innerHTML = '<b>📺 TV에서는 ' + g.per + '건씩 모여서 이렇게 나와요</b> <span class="chip">' + esc(g.name) + '</span>' +
+      '<p class="hint" style="margin:4px 0 10px">승인은 아래에서 글마다 해요. 승인대기 ' + g.waits + '건을 모두 승인했을 때의 모습이고, 반려한 글은 빠지고 남은 글끼리 다시 묶여요.</p>' +
+      '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px"></div>';
+    var grid = el.lastChild;
+    g.pages.slice(0, 4).forEach(function (pg) {
+      var d = document.createElement('div'); d.className = 'preview'; grid.appendChild(d);
+      lazyPreview(d, { kind: '묶음', template: pg[0].c.template, group: pg.map(function (o) { return o.c; }) });
+    });
+    if (g.pages.length > 4) { var m = document.createElement('p'); m.className = 'hint'; m.textContent = '… 이런 화면이 ' + (g.pages.length - 4) + '장 더 있어요'; el.appendChild(m); }
+    box.appendChild(el);
+  });
+}
+
 function draw(s) {
   STATE = s; TVS = s.tvs;
   var bulkTv = $('bulkTv').value;
@@ -975,7 +1018,7 @@ function draw(s) {
     var e = wl.appendChild(kept[c.id] || editor(c));
     e.querySelector('[data-pick]').checked = on.indexOf(c.id) >= 0;
   });
-  $('bulk').style.display = s.wait.length ? '' : 'none'; pickCount();
+  $('bulk').style.display = s.wait.length ? '' : 'none'; pickCount(); drawGroups(s);
 
   $('skipList').innerHTML = s.skipped.length ? s.skipped.map(function (c) {
     return '<div style="padding:8px 0;border-bottom:1px solid var(--line)"><b>' + esc(c.title) + '</b> <span class="meta">' + esc(c.source) + '</span><br>' +

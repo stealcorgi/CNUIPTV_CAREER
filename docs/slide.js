@@ -103,9 +103,10 @@
     /* 게시판 전체 목록 */
     '.sl-list{position:absolute;box-sizing:border-box;border-radius:24px;background:rgba(255,255,255,.95);color:#222;padding:14px 30px;box-shadow:0 10px 34px rgba(0,0,0,.18);overflow:hidden}',
     '.sl-lr{display:flex;align-items:center;gap:.7em;border-top:1px solid rgba(0,0,0,.1);box-sizing:border-box;white-space:nowrap}',
-    '.sl-lr.h{border-top:0;font-size:.72em;font-weight:700;color:#777}',
+    '.sl-lr.h{border-top:0;font-weight:700;color:#777}',   // 글씨만 줄이고 칸 너비는 아래 줄과 같게 (줄째로 줄이면 '번호'가 잘린다)
+    '.sl-lr.h u{font-size:.72em;text-decoration:none}',
     '.sl-lr>*{overflow:hidden;text-overflow:ellipsis;flex:none}',
-    '.sl-lr .n{width:1.7em;font-weight:700;color:#777}',
+    '.sl-lr .n{width:1.9em;font-weight:700;color:#777}',
     '.sl-lr .c{width:5.2em}',
     '.sl-lr .c i{display:inline-block;max-width:100%;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;font-style:normal;font-size:.72em;font-weight:700;padding:.2em .8em;border-radius:99px;background:#2f5d50;color:#fff}',
     '.sl-lr .t{flex:1 1 0;min-width:0;font-weight:700}',
@@ -458,7 +459,7 @@
     }).join('');
     sl.innerHTML = (th.custom ? '<div class="sl-custom" style="background-image:url(\'' + esc(th.custom) + '\')"></div>' : '') +
       '<div class="sl-list" style="left:' + X + 'px;top:' + Y + 'px;width:' + W + 'px;height:' + H + 'px;font-size:' + fs + 'px">' +
-        '<div class="sl-lr h" style="height:' + rh * .7 + 'px"><span class="n">번호</span><span class="c">구분</span><span class="t">제목</span><span class="d">마감</span></div>' + rows + '</div>' +
+        '<div class="sl-lr h" style="height:' + rh * .7 + 'px"><span class="n"><u>번호</u></span><span class="c"><u>구분</u></span><span class="t"><u>제목</u></span><span class="d"><u>마감</u></span></div>' + rows + '</div>' +
       '<div class="sl-lfoot" style="left:' + X + 'px;width:' + W + 'px;top:' + (Y + H + 8) + 'px;color:' + th.color + '">총 ' + (item.total || its.length) + '건' +
         (item.pages > 1 ? ' · ' + item.page + ' / ' + item.pages : '') + (item.updated ? ' · ' + esc(item.updated) + ' 업데이트' : '') + '</div>' +
       '<h1 class="sl-title">' + esc(item.title || '전체 목록') + '</h1>';
