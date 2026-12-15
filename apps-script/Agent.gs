@@ -710,13 +710,17 @@ function loginSources_() {
     });
 }
 
-/* 게시판마다 정한 요일·시각이 지났고 오늘 아직 안 봤나 */
+/* 확인에 실패한 게시판은 다음 실행(10~15분 뒤) 때 다시 본다. 3번 이어서 실패하면 그날은 그만두고 다음 확인일에 다시 3번까지 */
+function retryToday_(fails) { return +fails > 0 && +fails % 3 !== 0; }
+function failText_(msg, fails) { return '실패: ' + String(msg).replace(/^실패: /, '').slice(0, 80) + (retryToday_(fails) ? ' (잠시 뒤 다시 시도)' : ' (3번 실패, 다음 확인일에 다시 시도)'); }
+
+/* 게시판마다 정한 요일·시각이 지났고 오늘 아직 안 봤나 (실패했으면 안 본 것으로 친다) */
 function isDue_(s, now) {
   var dow = +Utilities.formatDate(now, 'Asia/Seoul', 'u'), hm = Utilities.formatDate(now, 'Asia/Seoul', 'HH:mm');
   var o = watchOpt_({ time: s['확인시각'], days: s['요일'], recent: s['최근일수'] });
   if (o.days === '평일' && dow > 5) return false;
   var last = String(s['마지막확인'] || '');
-  return hm >= o.time && !(last.slice(0, 10) === today_() && last.slice(11, 16) >= o.time);
+  return hm >= o.time && (retryToday_(s['연속실패']) || !(last.slice(0, 10) === today_() && last.slice(11, 16) >= o.time));
 }
 
 /* 수집기: 한 게시판 확인 끝 { id, seen:[원문키], failed:[다시 읽을 원문키], result, fail } */
@@ -730,7 +734,7 @@ function sourceDoneNow_(b) {
   seen = seen.slice(-300);
   var ch = { '본글목록': JSON.stringify(seen), '마지막확인': now_(), '마지막결과': String(b.result || '').slice(0, 120) };
   if (b.fail) {
-    var fails = (+hit['연속실패'] || 0) + 1; ch['연속실패'] = fails;
+    var fails = (+hit['연속실패'] || 0) + 1; ch['연속실패'] = fails; ch['마지막결과'] = failText_(b.result || '알 수 없는 오류', fails);
     if (fails === 3) notifyAdmin_('포털 게시판 확인 실패 3회', hit['이름'] + ' (' + hit['주소'] + ')\n' + b.result);
   } else { ch['연속실패'] = 0; if (hit['상태'] === '1회' && !again) ch['상태'] = '완료'; }
   update_('source', hit._row, ch);
@@ -910,7 +914,7 @@ function watchBoards(e) {
                                   '마지막결과': '새 글 ' + fresh.length + '건, 초안 ' + n + '건' + (bad ? ', 읽기 실패 ' + bad + '건' : '') + (left ? ', 다음에 ' + left + '건' : ''), '연속실패': 0 });
     } catch (e) {
       var fails = (+s['연속실패'] || 0) + 1;
-      update_('source', s._row, { '마지막확인': now_(), '마지막결과': '실패: ' + String(e.message || e).slice(0, 80), '연속실패': fails });
+      update_('source', s._row, { '마지막확인': now_(), '마지막결과': failText_(e.message || e, fails), '연속실패': fails });
       if (fails === 3) notifyAdmin_('게시판 확인 실패 3회', s['이름'] + ' (' + s['주소'] + ')\n' + e);
     }
   });
