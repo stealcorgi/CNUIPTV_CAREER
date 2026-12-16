@@ -108,9 +108,35 @@ POST_JS = """() => {
 }"""
 
 
+def at_sso(page):
+    host = urlparse(page.url).netloc
+    return "sso" in host or host.startswith("idp")       # 통합인증 중간 페이지 (idpm.jnu.ac.kr)
+
+
+def settle(page, seconds=20):
+    """학교 사이트는 그날 처음 열 때 통합인증 페이지를 잠깐 거쳐 저절로 돌아온다. 돌아올 때까지 기다린다
+    (안 기다리고 읽으면 'Execution context was destroyed' 로 실패 - 2026-12-16 수정)."""
+    end = time.time() + seconds
+    while at_sso(page) and time.time() < end:
+        page.wait_for_timeout(300)
+    page.wait_for_load_state("load", timeout=60000)
+
+
+def read_js(page, js):
+    """읽는 순간 페이지가 저절로 이동하면 이동이 끝난 뒤 다시 읽는다."""
+    for n in range(3):
+        try:
+            return page.evaluate(js)
+        except Exception as e:  # noqa: BLE001
+            if n == 2 or not any(t in str(e) for t in ("context was destroyed", "navigation", "navigating")):
+                raise
+            page.wait_for_timeout(1000)
+            settle(page)
+
+
 def logged_in(page):
     host = urlparse(page.url).netloc
-    if "sso" in host or "/login" in page.url.lower():
+    if at_sso(page) or "/login" in page.url.lower():
         return False
     if "capd.jnu.ac.kr" in host:
         return "로그아웃" in page.content()            # 로그인된 화면에만 상단 '로그아웃'이 있다
@@ -121,6 +147,7 @@ def open_url(page, url):
     """주소를 연다. 취업포털 세션만 끊겼으면 포털 로그인 주소를 한 번 거쳐 SSO로 다시 들어간다(비밀번호 입력 없음)."""
     u = urlparse(url)
     page.goto(url, referer=f"{u.scheme}://{u.netloc}/", wait_until="load", timeout=60000)
+    settle(page)
     if logged_in(page):
         return
     page.goto(LOGIN_URL, wait_until="domcontentloaded", timeout=60000)
@@ -129,6 +156,7 @@ def open_url(page, url):
     except Exception:  # noqa: BLE001 - 통합인증 로그인 화면에 멈춤 = 비밀번호 필요
         pass
     page.goto(url, referer=f"{u.scheme}://{u.netloc}/", wait_until="load", timeout=60000)
+    settle(page)
     if not logged_in(page):
         raise SessionExpired("포털 로그인이 풀려 있습니다")
 
@@ -161,7 +189,7 @@ def grab_image(ctx, src, referer):
 
 
 def read_post(ctx, page, title=""):
-    d = page.evaluate(POST_JS)
+    d = read_js(page, POST_JS)
     images = [x for x in (grab_image(ctx, s, page.url) for s in d["imgs"]) if x]
     return {"url": page.url, "key": page.url, "title": title or d["title"], "body": d["text"], "images": images}
 
@@ -182,7 +210,7 @@ def process(ctx, page, s, dry=False):
         posts.append(read_post(ctx, page))
         marked = [page.url]
     else:
-        rows = page.evaluate(ROWS_JS)
+        rows = read_js(page, ROWS_JS)
         picks = api_post({"action": "pick", "url": url, "rows": [{"text": r["text"]} for r in rows]})["posts"] if rows else []
         if len(picks) < 2:
             mode = "글 하나"
@@ -206,6 +234,7 @@ def process(ctx, page, s, dry=False):
                         open_url(page, url)
                         with page.expect_navigation(wait_until="load", timeout=60000):
                             page.evaluate(ROW_CLICK_JS, p["n"])
+                        settle(page)
                         if not logged_in(page):
                             raise SessionExpired("글을 여는 중 로그인이 풀렸습니다")
                     if page.url in seen:
